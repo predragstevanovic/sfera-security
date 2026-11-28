@@ -17,7 +17,16 @@ import com.sferasecurity.platform.domain.Types.Role;
 import com.sferasecurity.platform.domain.Types.ScannerType;
 import com.sferasecurity.platform.domain.Types.Severity;
 import com.sferasecurity.platform.domain.Types.SourceType;
+import com.sferasecurity.platform.domain.Campaign;
+import com.sferasecurity.platform.domain.FindingActivity;
+import com.sferasecurity.platform.domain.Team;
+import com.sferasecurity.platform.domain.Types.ActivityKind;
+import com.sferasecurity.platform.domain.Types.Workflow;
+import com.sferasecurity.platform.remediation.RemediationService;
+import com.sferasecurity.platform.repo.ActivityRepository;
 import com.sferasecurity.platform.repo.AuditRepository;
+import com.sferasecurity.platform.repo.CampaignRepository;
+import com.sferasecurity.platform.repo.TeamRepository;
 import com.sferasecurity.platform.repo.ComponentRepository;
 import com.sferasecurity.platform.repo.FindingRepository;
 import com.sferasecurity.platform.repo.MembershipRepository;
@@ -33,6 +42,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -69,12 +79,27 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final FindingRepository findings;
     private final AuditRepository audit;
     private final PasswordEncoder encoder;
+    private final TeamRepository teams;
+    private final CampaignRepository campaigns;
+    private final ActivityRepository activity;
+    private final RemediationService remediation;
     private final Random random = new Random(20261128L);
+    private final java.util.Map<UUID, List<AppUser>> people = new java.util.HashMap<>();
+
+    /** CVEs in the demo pool that are listed in the CISA KEV catalog, with an indicative EPSS score. */
+    private static final java.util.Map<String, Double> KNOWN_EXPLOITED = java.util.Map.of(
+            "CVE-2021-44228", 0.944, "CVE-2022-22965", 0.943, "CVE-2023-4911", 0.71,
+            "CVE-2022-1471", 0.62, "CVE-2023-39325", 0.38, "CVE-2023-25692", 0.27);
 
     public DemoDataSeeder(SferaProperties props, TenantRepository tenants, UserRepository users,
                           MembershipRepository memberships, SystemRepository systems, ComponentRepository components,
                           ScanRepository scans, FindingRepository findings, AuditRepository audit,
-                          PasswordEncoder encoder) {
+                          PasswordEncoder encoder, TeamRepository teams, CampaignRepository campaigns,
+                          ActivityRepository activity, RemediationService remediation) {
+        this.teams = teams;
+        this.campaigns = campaigns;
+        this.activity = activity;
+        this.remediation = remediation;
         this.props = props;
         this.tenants = tenants;
         this.users = users;
@@ -108,6 +133,11 @@ public class DemoDataSeeder implements ApplicationRunner {
         memberships.save(new Membership(ciso, helios, Role.ADMIN));
         memberships.save(new Membership(analyst, acme, Role.ANALYST));
         memberships.save(new Membership(viewer, helios, Role.VIEWER));
+        AppUser devops = users.save(new AppUser("devops@acme.demo", "Stefan Ilić", hash));
+        memberships.save(new Membership(devops, acme, Role.ANALYST));
+        people.put(acme.getId(), List.of(ciso, analyst, devops));
+        people.put(nordwind.getId(), List.of(ciso));
+        people.put(helios.getId(), List.of(ciso, viewer));
 
         seedSystem(acme, "Payments Platform", "Card acquiring, checkout and settlement services.", "Payments squad",
                 Criticality.CRITICAL, List.of(
@@ -147,12 +177,54 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
         event(helios, "ciso@sfera.demo", "SLA_POLICY_UPDATED", "TENANT", "CRITICAL 15d · HIGH 45d · MEDIUM 90d · LOW 120d",
                 now.minus(100, ChronoUnit.DAYS));
-        log.info("Seeded demo data: 3 organizations, 3 users (password {})", DEMO_PASSWORD);
+        Campaign log4j = campaigns.save(new Campaign(acme.getId(), "Q1 critical dependency clean-up",
+                "Upgrade every library with a known-exploited (CISA KEV) CVE across payments.", "Payments squad",
+                now.plus(21, ChronoUnit.DAYS)));
+        Campaign secrets = campaigns.save(new Campaign(acme.getId(), "Rotate leaked credentials",
+                "Revoke and rotate every secret found by Gitleaks / TruffleHog, then purge git history.", "Platform security",
+                now.plus(7, ChronoUnit.DAYS)));
+        Campaign hipaa = campaigns.save(new Campaign(helios.getId(), "HIPAA audit readiness",
+                "Close all HIGH+ findings on patient-data systems before the external audit.", "Digital health",
+                now.plus(45, ChronoUnit.DAYS)));
+        for (Finding f : findings.findByTenantId(acme.getId())) {
+            if (f.getStatus() == com.sferasecurity.platform.domain.Types.FindingStatus.RESOLVED) {
+                continue;
+            }
+            if (f.isKev() || (f.getCategory() == Category.SCA && f.getSeverity() == com.sferasecurity.platform.domain.Types.Severity.CRITICAL)) {
+                f.setCampaignId(log4j.getId());
+            } else if (f.getCategory() == Category.SECRET) {
+                f.setCampaignId(secrets.getId());
+            }
+        }
+        for (Finding f : findings.findByTenantId(helios.getId())) {
+            if (f.getStatus() != com.sferasecurity.platform.domain.Types.FindingStatus.RESOLVED
+                    && f.getSeverity().ordinal() <= com.sferasecurity.platform.domain.Types.Severity.HIGH.ordinal()) {
+                f.setCampaignId(hipaa.getId());
+            }
+        }
+        for (Finding f : findings.findByTenantId(acme.getId())) {
+            if ("CVE-2021-44228".equals(f.getRuleId())) {
+                activity.save(new FindingActivity(acme.getId(), f.getId(), "analyst@acme.demo", ActivityKind.COMMENT,
+                        "Confirmed: log4j-core 2.14.1 is on the runtime classpath of payments-api. Upgrading to 2.17.1 in PR #482."));
+                activity.save(new FindingActivity(acme.getId(), f.getId(), "ciso@sfera.demo", ActivityKind.COMMENT,
+                        "This is on the CISA KEV list. Treat as P1, ship the fix this sprint."));
+            }
+        }
+        findings.flush();
+        for (Tenant t : List.of(acme, nordwind, helios)) {
+            remediation.recomputePriorities(t.getId());
+        }
+        log.info("Seeded demo data: 3 organizations, 4 users (password {})", DEMO_PASSWORD);
     }
 
     private void seedSystem(Tenant tenant, String name, String description, String owner, Criticality criticality,
                             List<ComponentSpec> specs) {
-        SecuritySystem system = systems.save(new SecuritySystem(tenant.getId(), name, description, owner, criticality));
+        SecuritySystem draft = new SecuritySystem(tenant.getId(), name, description, owner, criticality);
+        Team team = teams.findByTenantIdOrderByName(tenant.getId()).stream()
+                .filter(t -> t.getName().equals(owner)).findFirst()
+                .orElseGet(() -> teams.save(new Team(tenant.getId(), owner, "Owns " + name)));
+        draft.setTeamId(team.getId());
+        SecuritySystem system = systems.save(draft);
         Instant now = Instant.now();
         for (ComponentSpec spec : specs) {
             Component c = new Component(tenant.getId(), system.getId(), spec.name(), spec.type(), spec.stack(),
@@ -196,11 +268,33 @@ public class DemoDataSeeder implements ApplicationRunner {
                         t.fixed(), t.url());
                 f.seedTimeline(first, resolved ? resolvedAt : latest.getFinishedAt(), due, resolvedAt);
                 f.setLastScanId(latest.getId());
+                Double epss = KNOWN_EXPLOITED.get(t.rule());
+                f.applyIntel(epss != null, epss != null ? epss : (t.rule().startsWith("CVE-") ? 0.002 + random.nextDouble() * 0.05 : null));
+                if (!resolved) {
+                    shapeWorkflow(tenant, f);
+                }
                 batch.add(f);
             }
             findings.saveAll(batch);
         }
         event(tenant, "ciso@sfera.demo", "SYSTEM_CREATED", "SYSTEM", name, now.minus(110, ChronoUnit.DAYS));
+    }
+
+    /** Gives open demo findings a realistic remediation state: owners, workflow, exceptions. */
+    private void shapeWorkflow(Tenant tenant, Finding f) {
+        List<AppUser> crew = people.getOrDefault(tenant.getId(), List.of());
+        int roll = random.nextInt(100);
+        if (!crew.isEmpty() && roll < 65) {
+            f.setAssigneeId(crew.get(random.nextInt(crew.size())).getId());
+        }
+        Workflow[] flow = Workflow.values();
+        f.setWorkflow(flow[random.nextInt(flow.length)]);
+        if (roll >= 92 && f.getSeverity() != com.sferasecurity.platform.domain.Types.Severity.CRITICAL) {
+            f.acceptRisk("Compensating control: WAF rule blocks the vulnerable endpoint; fix planned with the next major upgrade.",
+                    Instant.now().plus(30 + random.nextInt(60), ChronoUnit.DAYS), "ciso@sfera.demo");
+        } else if (roll >= 88 && f.getCategory() == Category.SAST) {
+            f.markFalsePositive("Input is validated by an allow-list upstream; not exploitable.", "ciso@sfera.demo");
+        }
     }
 
     private void event(Tenant t, String actor, String action, String type, String details, Instant at) {

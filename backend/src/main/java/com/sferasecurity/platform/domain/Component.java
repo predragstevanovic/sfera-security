@@ -2,6 +2,7 @@ package com.sferasecurity.platform.domain;
 
 import com.sferasecurity.platform.domain.Types.ComponentType;
 import com.sferasecurity.platform.domain.Types.LanguageStack;
+import com.sferasecurity.platform.domain.Types.ScanCadence;
 import com.sferasecurity.platform.domain.Types.SourceType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -32,6 +33,8 @@ public class Component {
     private String archiveName;
     private Instant createdAt;
     private Instant lastScanAt;
+    @Enumerated(EnumType.STRING)
+    private ScanCadence scanCadence = ScanCadence.NONE;
 
     protected Component() {
     }
@@ -50,6 +53,8 @@ public class Component {
         this.createdAt = Instant.now();
     }
 
+    public ScanCadence getScanCadence() { return scanCadence; }
+    public void setScanCadence(ScanCadence scanCadence) { this.scanCadence = scanCadence == null ? ScanCadence.NONE : scanCadence; }
     public UUID getId() { return id; }
     public UUID getTenantId() { return tenantId; }
     public UUID getSystemId() { return systemId; }

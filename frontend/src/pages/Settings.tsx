@@ -6,8 +6,10 @@ import { useAuth } from '../lib/auth'
 import type { AuditView, MemberView, Role, SlaPolicy, TenantView } from '../lib/types'
 import { fmtDateTime, severityColor, timeAgo } from '../lib/format'
 import { Button, Card, CardHeader, ErrorState, Input, Label, Modal, PageHeader, PageLoader, Select, useToast } from '../components/ui'
+import { DangerZone, TeamsCard, WebhooksCard } from '../components/SettingsCards'
 
 export default function SettingsPage() {
+  const { isAdmin } = useAuth()
   const tenant = useQuery({ queryKey: ['tenant'], queryFn: () => api.get<TenantView>('/api/tenant') })
   if (tenant.isLoading) return <PageLoader />
   if (tenant.error || !tenant.data) return <ErrorState error={tenant.error} />
@@ -18,8 +20,13 @@ export default function SettingsPage() {
         <SlaCard tenant={tenant.data} />
         <OrgCard tenant={tenant.data} />
       </div>
-      <div className="mt-4"><MembersCard /></div>
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <MembersCard />
+        <TeamsCard />
+      </div>
+      {isAdmin && <div className="mt-4"><WebhooksCard /></div>}
       <div className="mt-4"><AuditCard /></div>
+      {isAdmin && <div className="mt-4"><DangerZone tenant={tenant.data} /></div>}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import type { Category, ComponentType, LanguageStack, Scanner, Severity, SlaStatus } from './types'
+import type { Category, ComponentType, FindingStatus, LanguageStack, Priority, Scanner, Severity, SlaStatus, WebhookEvent, Workflow } from './types'
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs))
 
@@ -58,3 +58,22 @@ export const slaLabel: Record<SlaStatus, string> = {
 
 export const total = (c: { critical: number; high: number; medium: number; low: number }) =>
   c.critical + c.high + c.medium + c.low
+
+export const PRIORITIES: Priority[] = ['P1', 'P2', 'P3', 'P4']
+export const WORKFLOWS: Workflow[] = ['TRIAGE', 'CONFIRMED', 'IN_PROGRESS', 'READY_FOR_RETEST']
+export const workflowLabel: Record<Workflow, string> = {
+  TRIAGE: 'Triage', CONFIRMED: 'Confirmed', IN_PROGRESS: 'In progress', READY_FOR_RETEST: 'Ready for retest',
+}
+export const statusLabel: Record<FindingStatus, string> = {
+  OPEN: 'Open', RESOLVED: 'Resolved', ACCEPTED_RISK: 'Risk accepted', FALSE_POSITIVE: 'False positive',
+}
+export const priorityStyle: Record<Priority, string> = {
+  P1: 'bg-rose-600 text-white', P2: 'bg-orange-500 text-white', P3: 'bg-amber-400 text-[#2a2000]', P4: 'bg-slate-300 text-slate-700',
+}
+export const WEBHOOK_EVENTS: { key: WebhookEvent; label: string }[] = [
+  { key: 'FINDING_CRITICAL', label: 'New critical / actively exploited finding' },
+  { key: 'SLA_BREACHED', label: 'SLA deadline breached' },
+  { key: 'RISK_ACCEPTED', label: 'Risk accepted' },
+  { key: 'SCAN_FAILED', label: 'Scan failed' },
+  { key: 'SCAN_COMPLETED', label: 'Scan completed' },
+]

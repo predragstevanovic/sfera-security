@@ -48,7 +48,9 @@ public class DashboardController {
     public record SystemRisk(UUID systemId, String name, int riskScore, SeverityCounts open, long breached) {
     }
 
-    public record Dashboard(SeverityCounts open, Map<SlaStatus, Long> sla, Map<ScannerType, Long> byScanner,
+    public record Dashboard(SeverityCounts open, Map<com.sferasecurity.platform.domain.Types.Priority, Long> byPriority,
+                            long kevOpen, long acceptedRisk, long falsePositives, long assignedToMe, long unassigned,
+                            Map<SlaStatus, Long> sla, Map<ScannerType, Long> byScanner,
                             Map<Category, Long> byCategory, long resolvedLast30Days, Double mttrDays,
                             double slaCompliancePct, int systems, int components, List<TrendPoint> trend,
                             List<ComponentRisk> topComponents, List<SystemRisk> systemRisk, List<ScanView> recentScans) {
@@ -126,7 +128,20 @@ public class DashboardController {
                 .toList();
 
         Double mttrDays = mttr.isPresent() ? Math.round(mttr.getAsDouble() * 10) / 10.0 : null;
-        return new Dashboard(SeverityCounts.of(open), sla, byScanner, byCategory, resolved30, mttrDays, compliance,
+        Map<com.sferasecurity.platform.domain.Types.Priority, Long> byPriority =
+                new EnumMap<>(com.sferasecurity.platform.domain.Types.Priority.class);
+        for (var p : com.sferasecurity.platform.domain.Types.Priority.values()) {
+            byPriority.put(p, 0L);
+        }
+        open.forEach(f -> byPriority.merge(f.getPriority(), 1L, Long::sum));
+        UUID me = CurrentUser.get().userId();
+        long kevOpen = open.stream().filter(Finding::isKev).count();
+        long accepted = findings.findByTenantIdAndStatus(tenant, FindingStatus.ACCEPTED_RISK).size();
+        long falsePositives = findings.findByTenantIdAndStatus(tenant, FindingStatus.FALSE_POSITIVE).size();
+        long mine = open.stream().filter(f -> me.equals(f.getAssigneeId())).count();
+        long unassigned = open.stream().filter(f -> f.getAssigneeId() == null).count();
+        return new Dashboard(SeverityCounts.of(open), byPriority, kevOpen, accepted, falsePositives, mine, unassigned,
+                sla, byScanner, byCategory, resolved30, mttrDays, compliance,
                 snap.systems().size(), snap.components().size(), trend(tenant, open, now), top, systemRisk, recent);
     }
 

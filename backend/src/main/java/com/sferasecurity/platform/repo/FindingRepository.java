@@ -14,6 +14,21 @@ public interface FindingRepository extends JpaRepository<Finding, UUID>, JpaSpec
 
     List<Finding> findByComponentId(UUID componentId);
 
+    List<Finding> findByTenantIdAndIdIn(UUID tenantId, List<UUID> ids);
+
+    List<Finding> findByTenantIdAndCampaignId(UUID tenantId, UUID campaignId);
+
+    List<Finding> findByTenantId(UUID tenantId);
+
+    @Query("select f from Finding f where f.status = 'ACCEPTED_RISK' and f.exceptionExpiresAt < :now")
+    List<Finding> findExpiredExceptions(Instant now);
+
+    @Query("select f from Finding f where f.status = 'OPEN' and f.dueDate < :now and f.breachNotified = false")
+    List<Finding> findNewlyBreached(Instant now);
+
+    @Query("select distinct f.tenantId from Finding f")
+    List<UUID> findTenantIds();
+
     Optional<Finding> findByIdAndTenantId(UUID id, UUID tenantId);
 
     List<Finding> findByTenantIdAndStatus(UUID tenantId, FindingStatus status);

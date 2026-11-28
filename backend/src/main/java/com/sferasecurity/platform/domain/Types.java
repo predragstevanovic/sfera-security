@@ -26,7 +26,21 @@ public final class Types {
     /** What kind of security check produced a finding. */
     public enum Category { SCA, CONTAINER, IAC, SAST, SECRET }
 
-    public enum FindingStatus { OPEN, RESOLVED }
+    /** OPEN counts against SLA; ACCEPTED_RISK and FALSE_POSITIVE are exceptions that pause it. */
+    public enum FindingStatus { OPEN, RESOLVED, ACCEPTED_RISK, FALSE_POSITIVE }
+
+    /** Remediation workflow of an open finding. */
+    public enum Workflow { TRIAGE, CONFIRMED, IN_PROGRESS, READY_FOR_RETEST }
+
+    public enum Priority { P1, P2, P3, P4 }
+
+    public enum ScanCadence { NONE, DAILY, WEEKLY }
+
+    public enum CampaignStatus { ACTIVE, COMPLETED }
+
+    public enum ActivityKind { COMMENT, EVENT }
+
+    public enum WebhookEvent { FINDING_CRITICAL, SLA_BREACHED, SCAN_COMPLETED, SCAN_FAILED, RISK_ACCEPTED }
 
     public enum Severity {
         CRITICAL, HIGH, MEDIUM, LOW;

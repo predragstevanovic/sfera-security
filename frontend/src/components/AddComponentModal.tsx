@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { FileArchive, FolderUp, GitBranch, Radar } from 'lucide-react'
 import { api } from '../lib/api'
-import type { ComponentType, ComponentView, LanguageStack } from '../lib/types'
+import type { ComponentType, ComponentView, LanguageStack, ScanCadence } from '../lib/types'
 import { COMPONENT_TYPES, cn, componentTypeLabel, stackLabel } from '../lib/format'
 import { Button, Input, Label, Modal, Select, useToast } from './ui'
 
@@ -22,6 +22,7 @@ export default function AddComponentModal({ systemId, open, onClose }: { systemI
   const [source, setSource] = useState<Source>('GITHUB')
   const [repo, setRepo] = useState('')
   const [branch, setBranch] = useState('')
+  const [cadence, setCadence] = useState<ScanCadence>('WEEKLY')
   const [files, setFiles] = useState<File[]>([])
   const [zip, setZip] = useState<File | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -50,7 +51,7 @@ export default function AddComponentModal({ systemId, open, onClose }: { systemI
       const created = await api.post<ComponentView>(`/api/systems/${systemId}/components`, {
         name: name.trim(), componentType: type, languageStack: stack,
         sourceType: source === 'GITHUB' ? 'GITHUB' : 'ARCHIVE',
-        repositoryUrl: source === 'GITHUB' ? repo.trim() : null, branch: branch.trim() || null,
+        repositoryUrl: source === 'GITHUB' ? repo.trim() : null, branch: branch.trim() || null, scanCadence: cadence,
       })
       if (source !== 'GITHUB') {
         const form = new FormData()
@@ -149,14 +150,21 @@ export default function AddComponentModal({ systemId, open, onClose }: { systemI
           </label>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-4">
           <label><Label>Name</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="payments-api" /></label>
           <label><Label>Type</Label>
             <Select value={type} onChange={(e) => { const t = e.target.value as ComponentType; setType(t); setStack(STACK_FOR_TYPE[t]) }}>
               {COMPONENT_TYPES.map((t) => <option key={t} value={t}>{componentTypeLabel[t]}</option>)}
             </Select>
           </label>
-          <label><Label hint="auto-detected on scan">Stack</Label>
+          <label><Label>Re-scan</Label>
+            <Select value={cadence} onChange={(e) => setCadence(e.target.value as ScanCadence)}>
+              <option value="NONE">Manual only</option>
+              <option value="DAILY">Daily</option>
+              <option value="WEEKLY">Weekly</option>
+            </Select>
+          </label>
+          <label><Label hint="auto-detected">Stack</Label>
             <Select value={stack} onChange={(e) => setStack(e.target.value as LanguageStack)}>
               {Object.entries(stackLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </Select>

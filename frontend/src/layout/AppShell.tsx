@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Boxes, Check, ChevronsUpDown, LayoutDashboard, LogOut, Moon, Radar, Settings, ShieldAlert, Sun } from 'lucide-react'
+import { Boxes, Check, ChevronsUpDown, Flag, LayoutDashboard, LogOut, Moon, Radar, Settings, ShieldAlert, Sun } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { cn } from '../lib/format'
 import { Wordmark } from '../components/Brand'
@@ -10,6 +10,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/systems', label: 'Systems', icon: Boxes },
   { to: '/findings', label: 'Findings', icon: ShieldAlert },
+  { to: '/campaigns', label: 'Campaigns', icon: Flag },
   { to: '/scans', label: 'Scans', icon: Radar },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

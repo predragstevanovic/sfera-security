@@ -97,8 +97,10 @@ public class ComponentController {
         user.requireWrite();
         system(systemId, user.tenantId());
         String url = validateSource(req);
-        Component c = components.save(new Component(user.tenantId(), systemId, req.name().trim(), req.componentType(),
-                req.languageStack(), req.sourceType(), url, blankToNull(req.branch())));
+        Component draft = new Component(user.tenantId(), systemId, req.name().trim(), req.componentType(),
+                req.languageStack(), req.sourceType(), url, blankToNull(req.branch()));
+        draft.setScanCadence(req.scanCadence());
+        Component c = components.save(draft);
         audit.record(user, "COMPONENT_CREATED", "COMPONENT", c.getId(), c.getName() + (url == null ? "" : " · " + url));
         if (autoScan && c.getSourceType() == SourceType.GITHUB) {
             Scan scan = scanService.trigger(user.tenantId(), c.getId(), user.email());
@@ -121,6 +123,7 @@ public class ComponentController {
         c.setLanguageStack(req.languageStack());
         c.setRepositoryUrl(validateSource(req));
         c.setBranch(blankToNull(req.branch()));
+        c.setScanCadence(req.scanCadence());
         audit.record(user, "COMPONENT_UPDATED", "COMPONENT", c.getId(), c.getName());
         return views(user.tenantId(), List.of(c)).getFirst();
     }
@@ -260,7 +263,7 @@ public class ComponentController {
                     c.getComponentType(), c.getLanguageStack(), c.getDetectedStack(), c.getSourceType(),
                     c.getRepositoryUrl(), c.getBranch(), c.getArchiveName(), c.getCreatedAt(), c.getLastScanAt(),
                     SeverityCounts.of(open.getOrDefault(c.getId(), List.of())),
-                    last.isEmpty() ? null : last.getFirst().getStatus());
+                    last.isEmpty() ? null : last.getFirst().getStatus(), c.getScanCadence());
         }).toList();
     }
 

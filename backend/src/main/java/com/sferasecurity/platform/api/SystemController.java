@@ -38,11 +38,17 @@ public class SystemController {
     private final SystemRepository systems;
     private final ComponentRepository components;
     private final FindingRepository findings;
+    private final com.sferasecurity.platform.repo.TeamRepository teams;
+    private final com.sferasecurity.platform.remediation.RemediationService remediation;
 
-    public SystemController(SystemRepository systems, ComponentRepository components, FindingRepository findings) {
+    public SystemController(SystemRepository systems, ComponentRepository components, FindingRepository findings,
+                            com.sferasecurity.platform.repo.TeamRepository teams,
+                            com.sferasecurity.platform.remediation.RemediationService remediation) {
         this.systems = systems;
         this.components = components;
         this.findings = findings;
+        this.teams = teams;
+        this.remediation = remediation;
     }
 
     @GetMapping
@@ -79,8 +85,10 @@ public class SystemController {
     public SystemView create(@Valid @RequestBody SystemRequest req) {
         CurrentUser user = CurrentUser.get();
         user.requireWrite();
-        SecuritySystem s = systems.save(new SecuritySystem(user.tenantId(), req.name().trim(), req.description(),
-                req.owner(), req.businessCriticality()));
+        SecuritySystem s = new SecuritySystem(user.tenantId(), req.name().trim(), req.description(),
+                req.owner(), req.businessCriticality());
+        s.setTeamId(teamOf(req.teamId(), user.tenantId()));
+        s = systems.save(s);
         return view(s, 0, List.of());
     }
 
@@ -91,6 +99,9 @@ public class SystemController {
         user.requireWrite();
         SecuritySystem s = load(id, user.tenantId());
         s.update(req.name().trim(), req.description(), req.owner(), req.businessCriticality());
+        s.setTeamId(teamOf(req.teamId(), user.tenantId()));
+        systems.saveAndFlush(s);
+        remediation.recomputePriorities(user.tenantId());
         return get(id);
     }
 
@@ -101,6 +112,14 @@ public class SystemController {
         CurrentUser user = CurrentUser.get();
         user.requireAdmin();
         systems.delete(load(id, user.tenantId()));
+    }
+
+    private UUID teamOf(UUID teamId, UUID tenant) {
+        if (teamId == null) {
+            return null;
+        }
+        return teams.findByIdAndTenantId(teamId, tenant)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown team")).getId();
     }
 
     private SecuritySystem load(UUID id, UUID tenant) {
@@ -114,6 +133,7 @@ public class SystemController {
         long breached = open.stream()
                 .filter(f -> SlaStatus.of(f.getStatus(), f.getDueDate(), now) == SlaStatus.BREACHED).count();
         return new SystemView(s.getId(), s.getName(), s.getDescription(), s.getOwner(), s.getBusinessCriticality(),
+                s.getTeamId(),
                 s.getCreatedAt(), componentCount, counts, breached, riskScore(counts, breached));
     }
 

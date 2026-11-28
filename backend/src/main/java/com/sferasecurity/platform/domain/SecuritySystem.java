@@ -23,6 +23,7 @@ public class SecuritySystem {
     @Enumerated(EnumType.STRING)
     private Criticality businessCriticality;
     private Instant createdAt;
+    private UUID teamId;
 
     protected SecuritySystem() {
     }
@@ -44,6 +45,8 @@ public class SecuritySystem {
         this.businessCriticality = criticality;
     }
 
+    public UUID getTeamId() { return teamId; }
+    public void setTeamId(UUID teamId) { this.teamId = teamId; }
     public UUID getId() { return id; }
     public UUID getTenantId() { return tenantId; }
     public String getName() { return name; }

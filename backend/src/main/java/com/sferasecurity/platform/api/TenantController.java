@@ -58,6 +58,9 @@ public class TenantController {
     public record RoleChange(@NotNull Role role) {
     }
 
+    public record DeleteRequest(@NotBlank String confirmSlug) {
+    }
+
     public record AuditView(UUID id, String actorEmail, String action, String targetType, UUID targetId,
                             String details, Instant createdAt) {
     }
@@ -116,6 +119,33 @@ public class TenantController {
                 "CRITICAL %dd · HIGH %dd · MEDIUM %dd · LOW %dd",
                 req.criticalDays(), req.highDays(), req.mediumDays(), req.lowDays()));
         return view(t);
+    }
+
+    /**
+     * Permanently deletes the organization and everything it owns (systems, components, findings,
+     * scans, audit log, uploads). Requires the admin to type the tenant slug. User accounts survive.
+     */
+    @DeleteMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void deleteOrganization(@Valid @RequestBody DeleteRequest req) {
+        CurrentUser user = CurrentUser.get();
+        user.requireAdmin();
+        Tenant t = tenant(user);
+        if (!t.getSlug().equals(req.confirmSlug().trim())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Type the organization slug to confirm");
+        }
+        tenants.delete(t);
+        try {
+            java.nio.file.Path dir = java.nio.file.Path.of(System.getenv().getOrDefault("UPLOAD_DIR", "/data/uploads"), t.getId().toString());
+            if (java.nio.file.Files.exists(dir)) {
+                try (var walk = java.nio.file.Files.walk(dir)) {
+                    walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+                }
+            }
+        } catch (java.io.IOException ignored) {
+            // uploads are best-effort cleanup
+        }
     }
 
     @GetMapping("/members")

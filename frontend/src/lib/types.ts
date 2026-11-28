@@ -9,6 +9,11 @@ export type LanguageStack =
 export type SourceType = 'GITHUB' | 'ARCHIVE'
 export type ScanStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED'
 export type Criticality = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
+export type FindingStatus = 'OPEN' | 'RESOLVED' | 'ACCEPTED_RISK' | 'FALSE_POSITIVE'
+export type Workflow = 'TRIAGE' | 'CONFIRMED' | 'IN_PROGRESS' | 'READY_FOR_RETEST'
+export type Priority = 'P1' | 'P2' | 'P3' | 'P4'
+export type ScanCadence = 'NONE' | 'DAILY' | 'WEEKLY'
+export type WebhookEvent = 'FINDING_CRITICAL' | 'SLA_BREACHED' | 'SCAN_COMPLETED' | 'SCAN_FAILED' | 'RISK_ACCEPTED'
 
 export interface TenantSummary { id: string; name: string; slug: string; industry: string | null; role: Role }
 export interface UserView { id: string; email: string; fullName: string }
@@ -24,7 +29,7 @@ export interface SeverityCounts { critical: number; high: number; medium: number
 
 export interface SystemView {
   id: string; name: string; description: string | null; owner: string | null
-  businessCriticality: Criticality; createdAt: string; componentCount: number
+  businessCriticality: Criticality; teamId: string | null; createdAt: string; componentCount: number
   openFindings: SeverityCounts; breached: number; riskScore: number
 }
 
@@ -33,6 +38,7 @@ export interface ComponentView {
   componentType: ComponentType; languageStack: LanguageStack; detectedStack: string | null
   sourceType: SourceType; repositoryUrl: string | null; branch: string | null; archiveName: string | null
   createdAt: string; lastScanAt: string | null; openFindings: SeverityCounts; lastScanStatus: ScanStatus | null
+  scanCadence: ScanCadence
 }
 
 export interface ScanView {
@@ -47,14 +53,24 @@ export interface FindingView {
   scanner: Scanner; category: Category | null; ruleId: string; title: string; description: string | null
   severity: Severity; filePath: string | null; lineNumber: number | null; packageName: string | null
   installedVersion: string | null; fixedVersion: string | null; referenceUrl: string | null
-  status: 'OPEN' | 'RESOLVED'; firstSeenAt: string; lastSeenAt: string; dueDate: string
+  status: FindingStatus; firstSeenAt: string; lastSeenAt: string; dueDate: string
   resolvedAt: string | null; slaStatus: SlaStatus; daysRemaining: number | null
+  priority: Priority; priorityScore: number; kev: boolean; epss: number | null; workflow: Workflow
+  assigneeId: string | null; assigneeName: string | null; teamId: string | null; teamName: string | null
+  campaignId: string | null; campaignName: string | null; statusReason: string | null
+  exceptionExpiresAt: string | null; exceptionApprovedBy: string | null; dueDateReason: string | null
 }
 
 export interface Page<T> { items: T[]; total: number; page: number; size: number }
 
 export interface Dashboard {
   open: SeverityCounts
+  byPriority: Record<Priority, number>
+  kevOpen: number
+  acceptedRisk: number
+  falsePositives: number
+  assignedToMe: number
+  unassigned: number
   sla: Record<'BREACHED' | 'AT_RISK' | 'ON_TRACK', number>
   byScanner: Record<Scanner, number>
   byCategory: Record<Category, number>
@@ -80,3 +96,16 @@ export interface AuditView {
   targetId: string | null; details: string | null; createdAt: string
 }
 export interface DemoAccount { email: string; password: string; description: string }
+
+export interface TeamView { id: string; name: string; description: string | null; createdAt: string; systems: number; openFindings: number; breached: number }
+export interface CampaignView {
+  id: string; name: string; description: string | null; owner: string | null; targetDate: string | null
+  status: 'ACTIVE' | 'COMPLETED'; createdAt: string; total: number; done: number; open: number; exceptions: number
+  progressPct: number; overdue: boolean; openBySeverity: SeverityCounts
+}
+export interface SavedViewDto { id: string; name: string; query: string; createdAt: string }
+export interface WebhookView {
+  id: string; name: string; url: string; events: WebhookEvent[]; enabled: boolean; createdAt: string
+  lastStatus: string | null; lastDeliveryAt: string | null; secret: string | null
+}
+export interface ActivityView { id: string; authorEmail: string | null; kind: 'COMMENT' | 'EVENT'; body: string; createdAt: string }

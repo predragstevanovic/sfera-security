@@ -12,6 +12,7 @@ import com.sferasecurity.platform.repo.ComponentRepository;
 import com.sferasecurity.platform.repo.FindingRepository;
 import com.sferasecurity.platform.repo.ScanRepository;
 import com.sferasecurity.platform.repo.TenantRepository;
+import com.sferasecurity.platform.remediation.RemediationService;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -55,11 +56,14 @@ public class ScanService {
     private final TenantRepository tenants;
     private final TransactionTemplate tx;
     private final SferaProperties.Scans config;
+    private final RemediationService remediation;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final Semaphore slots;
 
     public ScanService(ScanRepository scans, ComponentRepository components, FindingRepository findings,
-                       TenantRepository tenants, TransactionTemplate tx, SferaProperties props) {
+                       TenantRepository tenants, TransactionTemplate tx, SferaProperties props,
+                       RemediationService remediation) {
+        this.remediation = remediation;
         this.scans = scans;
         this.components = components;
         this.findings = findings;
@@ -169,6 +173,7 @@ public class ScanService {
                 scans.save(scan);
             });
             log.info("Scan {} completed ({}): {}", scan.getId(), detected, summary);
+            remediation.afterScan(scan, component.getName());
         } catch (Exception e) {
             log.warn("Scan {} failed: {}", scanId, e.getMessage());
             tx.executeWithoutResult(s -> {
@@ -176,6 +181,8 @@ public class ScanService {
                 fresh.fail(e.getMessage());
                 scans.save(fresh);
             });
+            scans.findById(scanId).ifPresent(failed -> remediation.afterScan(failed,
+                    components.findById(failed.getComponentId()).map(Component::getName).orElse("component")));
         } finally {
             deleteQuietly(workDir);
             slots.release();

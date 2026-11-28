@@ -71,7 +71,7 @@ public final class FindingReconciler {
         }
 
         for (Finding f : existing) {
-            if (f.getStatus() == FindingStatus.OPEN
+            if ((f.getStatus() == FindingStatus.OPEN || f.getStatus() == FindingStatus.ACCEPTED_RISK)
                     && scannersThatRan.contains(f.getScanner())
                     && !incoming.containsKey(f.getFingerprint())) {
                 f.resolve(now);

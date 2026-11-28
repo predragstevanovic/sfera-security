@@ -12,4 +12,6 @@ public interface ComponentRepository extends JpaRepository<Component, UUID> {
     List<Component> findByTenantIdAndSystemIdOrderByName(UUID tenantId, UUID systemId);
 
     Optional<Component> findByIdAndTenantId(UUID id, UUID tenantId);
+
+    List<Component> findByScanCadenceNot(com.sferasecurity.platform.domain.Types.ScanCadence cadence);
 }

@@ -41,6 +41,15 @@ public final class SourceFetcher {
         ProcessRunner.Result r = ProcessRunner.run(cmd, target.getParent(), timeout,
                 java.util.Map.of("GIT_TERMINAL_PROMPT", "0", "GIT_LFS_SKIP_SMUDGE", "1"));
         if (r.exitCode() != 0) {
+            String out = r.output() == null ? "" : r.output();
+            if (out.contains("could not read Username") || out.contains("Repository not found")
+                    || out.contains("Authentication failed")) {
+                throw new IOException("Repository is private or does not exist. Sfera can only clone public "
+                        + "repositories: make it public, or upload the source as a folder / .zip instead.");
+            }
+            if (out.contains("Remote branch") && out.contains("not found")) {
+                throw new IOException("Branch '" + branch + "' does not exist in this repository.");
+            }
             throw new IOException("git clone failed: " + r.tail());
         }
     }

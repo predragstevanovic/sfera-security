@@ -2,6 +2,8 @@ package com.sferasecurity.platform.domain;
 
 import com.sferasecurity.platform.domain.Types.Category;
 import com.sferasecurity.platform.domain.Types.FindingStatus;
+import com.sferasecurity.platform.domain.Types.Priority;
+import com.sferasecurity.platform.domain.Types.Workflow;
 import com.sferasecurity.platform.domain.Types.ScannerType;
 import com.sferasecurity.platform.domain.Types.Severity;
 import jakarta.persistence.Column;
@@ -47,6 +49,21 @@ public class Finding {
     private Instant dueDate;
     private Instant resolvedAt;
     private UUID lastScanId;
+    @Enumerated(EnumType.STRING)
+    private Workflow workflow = Workflow.TRIAGE;
+    private UUID assigneeId;
+    private UUID teamId;
+    private UUID campaignId;
+    private boolean kev;
+    private Double epss;
+    private int priorityScore;
+    @Enumerated(EnumType.STRING)
+    private Priority priority = Priority.P4;
+    private String statusReason;
+    private Instant exceptionExpiresAt;
+    private String exceptionApprovedBy;
+    private String dueDateReason;
+    private boolean breachNotified;
 
     protected Finding() {
     }
@@ -83,6 +100,11 @@ public class Finding {
     public void reopen(Instant now, Instant newDueDate, UUID scanId) {
         this.status = FindingStatus.OPEN;
         this.resolvedAt = null;
+        this.workflow = Workflow.TRIAGE;
+        this.statusReason = null;
+        this.exceptionExpiresAt = null;
+        this.exceptionApprovedBy = null;
+        this.breachNotified = false;
         this.firstSeenAt = now;
         this.lastSeenAt = now;
         this.dueDate = newDueDate;
@@ -117,7 +139,66 @@ public class Finding {
         return s == null || s.length() <= max ? s : s.substring(0, max);
     }
 
+    /** Risk exception approved by an admin; pauses the SLA until it expires. */
+    public void acceptRisk(String reason, Instant expiresAt, String approver) {
+        this.status = FindingStatus.ACCEPTED_RISK;
+        this.statusReason = reason;
+        this.exceptionExpiresAt = expiresAt;
+        this.exceptionApprovedBy = approver;
+    }
+
+    /** Suppressed as a false positive; the fingerprint keeps it suppressed in future scans. */
+    public void markFalsePositive(String reason, String by) {
+        this.status = FindingStatus.FALSE_POSITIVE;
+        this.statusReason = reason;
+        this.exceptionApprovedBy = by;
+        this.exceptionExpiresAt = null;
+    }
+
+    /** Back to OPEN from an exception (manual, or when a risk acceptance expires). */
+    public void reinstate(String reason) {
+        this.status = FindingStatus.OPEN;
+        this.workflow = Workflow.TRIAGE;
+        this.statusReason = reason;
+        this.exceptionExpiresAt = null;
+        this.exceptionApprovedBy = null;
+    }
+
+    public void extendDueDate(Instant newDue, String reason) {
+        this.dueDate = newDue;
+        this.dueDateReason = reason;
+        this.breachNotified = false;
+    }
+
+    public void applyIntel(boolean kev, Double epss) {
+        this.kev = kev;
+        this.epss = epss;
+    }
+
+    public void setPriority(int score, Priority priority) {
+        this.priorityScore = score;
+        this.priority = priority;
+    }
+
     public void setLastScanId(UUID lastScanId) { this.lastScanId = lastScanId; }
+    public Workflow getWorkflow() { return workflow; }
+    public void setWorkflow(Workflow workflow) { this.workflow = workflow; }
+    public UUID getAssigneeId() { return assigneeId; }
+    public void setAssigneeId(UUID assigneeId) { this.assigneeId = assigneeId; }
+    public UUID getTeamId() { return teamId; }
+    public void setTeamId(UUID teamId) { this.teamId = teamId; }
+    public UUID getCampaignId() { return campaignId; }
+    public void setCampaignId(UUID campaignId) { this.campaignId = campaignId; }
+    public boolean isKev() { return kev; }
+    public Double getEpss() { return epss; }
+    public int getPriorityScore() { return priorityScore; }
+    public Priority getPriority() { return priority; }
+    public String getStatusReason() { return statusReason; }
+    public Instant getExceptionExpiresAt() { return exceptionExpiresAt; }
+    public String getExceptionApprovedBy() { return exceptionApprovedBy; }
+    public String getDueDateReason() { return dueDateReason; }
+    public boolean isBreachNotified() { return breachNotified; }
+    public void setBreachNotified(boolean breachNotified) { this.breachNotified = breachNotified; }
     public UUID getId() { return id; }
     public UUID getTenantId() { return tenantId; }
     public UUID getComponentId() { return componentId; }

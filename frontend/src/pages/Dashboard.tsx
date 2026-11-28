@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Activity, ArrowUpRight, Clock, Gauge, ShieldAlert, Timer } from 'lucide-react'
+import { Activity, ArrowUpRight, Clock, Flame, Gauge, ShieldAlert, ShieldOff, Timer, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { Dashboard as DashboardData } from '../lib/types'
@@ -41,6 +41,26 @@ export default function Dashboard() {
         <Kpi icon={<Clock />} label="SLA breached" value={d.sla.BREACHED} hint={`${d.sla.AT_RISK} more at risk within 7 days`} accent="rose" to="/findings?sla=BREACHED" />
         <Kpi icon={<Gauge />} label="SLA compliance" value={`${d.slaCompliancePct}%`} hint="resolved in SLA, last 90 days" accent="acid" />
         <Kpi icon={<Timer />} label="Mean time to remediate" value={d.mttrDays == null ? '—' : `${d.mttrDays}d`} hint={`${d.resolvedLast30Days} resolved in 30 days`} accent="cyan" />
+      </div>
+
+      {/* Remediation focus strip */}
+      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Link to="/findings?priority=P1" className="card group flex items-center gap-4 p-4 transition hover:border-rose-500/40">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-600 font-display text-sm font-bold text-white">P1</span>
+          <div><div className="font-display text-2xl font-bold">{d.byPriority.P1}</div><div className="text-[11px] text-muted">fix first · {d.byPriority.P2} more P2</div></div>
+        </Link>
+        <Link to="/findings?kev=true" className="card group flex items-center gap-4 p-4 transition hover:border-rose-500/40">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-500/12 text-rose-600"><Flame className="h-5 w-5" /></span>
+          <div><div className="font-display text-2xl font-bold">{d.kevOpen}</div><div className="text-[11px] text-muted">actively exploited (CISA KEV)</div></div>
+        </Link>
+        <Link to="/findings?assignee=me" className="card group flex items-center gap-4 p-4 transition hover:border-brand-500/40">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/12 text-brand-500"><UserRound className="h-5 w-5" /></span>
+          <div><div className="font-display text-2xl font-bold">{d.assignedToMe}</div><div className="text-[11px] text-muted">assigned to me · {d.unassigned} unassigned</div></div>
+        </Link>
+        <Link to="/findings?status=EXCEPTIONS" className="card group flex items-center gap-4 p-4 transition hover:border-amber-500/40">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600"><ShieldOff className="h-5 w-5" /></span>
+          <div><div className="font-display text-2xl font-bold">{d.acceptedRisk + d.falsePositives}</div><div className="text-[11px] text-muted">{d.acceptedRisk} risk accepted · {d.falsePositives} false positive</div></div>
+        </Link>
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">

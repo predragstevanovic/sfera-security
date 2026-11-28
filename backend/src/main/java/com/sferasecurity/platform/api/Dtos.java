@@ -9,6 +9,9 @@ import com.sferasecurity.platform.domain.Types.ComponentType;
 import com.sferasecurity.platform.domain.Types.Criticality;
 import com.sferasecurity.platform.domain.Types.FindingStatus;
 import com.sferasecurity.platform.domain.Types.LanguageStack;
+import com.sferasecurity.platform.domain.Types.Priority;
+import com.sferasecurity.platform.domain.Types.ScanCadence;
+import com.sferasecurity.platform.domain.Types.Workflow;
 import com.sferasecurity.platform.domain.Types.ScanStatus;
 import com.sferasecurity.platform.domain.Types.ScannerType;
 import com.sferasecurity.platform.domain.Types.Severity;
@@ -48,10 +51,12 @@ public final class Dtos {
     public record SystemRequest(@NotBlank @Size(max = 120) String name,
                                 @Size(max = 500) String description,
                                 @Size(max = 120) String owner,
-                                @NotNull Criticality businessCriticality) {
+                                @NotNull Criticality businessCriticality,
+                                UUID teamId) {
     }
 
     public record SystemView(UUID id, String name, String description, String owner, Criticality businessCriticality,
+                             UUID teamId,
                              Instant createdAt, int componentCount, SeverityCounts openFindings, long breached,
                              int riskScore) {
     }
@@ -61,14 +66,15 @@ public final class Dtos {
                                    @NotNull LanguageStack languageStack,
                                    @NotNull SourceType sourceType,
                                    @Size(max = 400) String repositoryUrl,
-                                   @Size(max = 120) String branch) {
+                                   @Size(max = 120) String branch,
+                                   ScanCadence scanCadence) {
     }
 
     public record ComponentView(UUID id, UUID systemId, String systemName, String name, ComponentType componentType,
                                 LanguageStack languageStack, String detectedStack,
                                 SourceType sourceType, String repositoryUrl, String branch, String archiveName,
                                 Instant createdAt, Instant lastScanAt, SeverityCounts openFindings,
-                                ScanStatus lastScanStatus) {
+                                ScanStatus lastScanStatus, ScanCadence scanCadence) {
     }
 
     public record ScanView(UUID id, UUID componentId, String componentName, UUID systemId, String systemName,
@@ -92,18 +98,31 @@ public final class Dtos {
                               Severity severity, String filePath, Integer lineNumber, String packageName,
                               String installedVersion, String fixedVersion, String referenceUrl,
                               FindingStatus status, Instant firstSeenAt, Instant lastSeenAt, Instant dueDate,
-                              Instant resolvedAt, SlaStatus slaStatus, Long daysRemaining) {
+                              Instant resolvedAt, SlaStatus slaStatus, Long daysRemaining,
+                              Priority priority, int priorityScore, boolean kev, Double epss, Workflow workflow,
+                              UUID assigneeId, String assigneeName, UUID teamId, String teamName,
+                              UUID campaignId, String campaignName, String statusReason, Instant exceptionExpiresAt,
+                              String exceptionApprovedBy, String dueDateReason) {
 
-        public static FindingView of(Finding f, Component c, SecuritySystem s, Instant now) {
+        public static FindingView of(Finding f, Catalog.Snapshot snap, Instant now) {
+            var c = snap.components().get(f.getComponentId());
+            var s = snap.systemOf(f.getComponentId());
+            UUID teamId = f.getTeamId() != null ? f.getTeamId() : (s == null ? null : s.getTeamId());
+            var team = teamId == null ? null : snap.teams().get(teamId);
+            var campaign = f.getCampaignId() == null ? null : snap.campaigns().get(f.getCampaignId());
             SlaStatus sla = SlaStatus.of(f.getStatus(), f.getDueDate(), now);
             Long days = f.getStatus() == FindingStatus.OPEN
                     ? Math.floorDiv(Duration.between(now, f.getDueDate()).toHours(), 24) : null;
-            return new FindingView(f.getId(), f.getComponentId(), c == null ? "—" : c.getName(),
-                    s == null ? null : s.getId(), s == null ? "—" : s.getName(), f.getScanner(), f.getCategory(), f.getRuleId(),
-                    f.getTitle(), f.getDescription(), f.getSeverity(), f.getFilePath(), f.getLineNumber(),
+            return new FindingView(f.getId(), f.getComponentId(), c == null ? "-" : c.getName(),
+                    s == null ? null : s.getId(), s == null ? "-" : s.getName(), f.getScanner(), f.getCategory(),
+                    f.getRuleId(), f.getTitle(), f.getDescription(), f.getSeverity(), f.getFilePath(), f.getLineNumber(),
                     f.getPackageName(), f.getInstalledVersion(), f.getFixedVersion(), f.getReferenceUrl(),
-                    f.getStatus(), f.getFirstSeenAt(), f.getLastSeenAt(), f.getDueDate(), f.getResolvedAt(), sla,
-                    days);
+                    f.getStatus(), f.getFirstSeenAt(), f.getLastSeenAt(), f.getDueDate(), f.getResolvedAt(), sla, days,
+                    f.getPriority(), f.getPriorityScore(), f.isKev(), f.getEpss(), f.getWorkflow(),
+                    f.getAssigneeId(), f.getAssigneeId() == null ? null : snap.people().get(f.getAssigneeId()),
+                    team == null ? null : team.getId(), team == null ? null : team.getName(),
+                    f.getCampaignId(), campaign == null ? null : campaign.getName(), f.getStatusReason(),
+                    f.getExceptionExpiresAt(), f.getExceptionApprovedBy(), f.getDueDateReason());
         }
     }
 

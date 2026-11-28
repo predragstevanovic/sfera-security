@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Boxes, Plus, User } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import type { Criticality, SystemView } from '../lib/types'
+import type { Criticality, SystemView, TeamView } from '../lib/types'
 import { cn, total } from '../lib/format'
 import { Button, Card, EmptyState, ErrorState, Input, Label, Modal, PageHeader, PageLoader, Select, SeverityBar, Textarea, useToast } from '../components/ui'
 
@@ -76,6 +76,8 @@ export function SystemFormModal({ open, onClose, initial }: { open: boolean; onC
   const [description, setDescription] = useState(initial?.description ?? '')
   const [owner, setOwner] = useState(initial?.owner ?? '')
   const [criticality, setCriticality] = useState<Criticality>(initial?.businessCriticality ?? 'HIGH')
+  const [teamId, setTeamId] = useState(initial?.teamId ?? '')
+  const teams = useQuery({ queryKey: ['teams'], queryFn: () => api.get<TeamView[]>('/api/teams'), enabled: open })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -83,7 +85,7 @@ export function SystemFormModal({ open, onClose, initial }: { open: boolean; onC
     setBusy(true)
     setError(null)
     try {
-      const body = { name, description, owner, businessCriticality: criticality }
+      const body = { name, description, owner, businessCriticality: criticality, teamId: teamId || null }
       if (initial) await api.put(`/api/systems/${initial.id}`, body)
       else await api.post('/api/systems', body)
       toast('success', initial ? 'System updated' : `System “${name}” created`)
@@ -111,6 +113,12 @@ export function SystemFormModal({ open, onClose, initial }: { open: boolean; onC
             </Select>
           </label>
         </div>
+        <label><Label hint="owns remediation">Team</Label>
+          <Select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+            <option value="">No team</option>
+            {teams.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </Select>
+        </label>
         {error && <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-500">{error}</div>}
       </div>
     </Modal>

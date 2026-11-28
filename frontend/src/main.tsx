@@ -15,6 +15,7 @@ const SystemDetail = lazy(() => import('./pages/SystemDetail'))
 const Findings = lazy(() => import('./pages/Findings'))
 const Scans = lazy(() => import('./pages/Scans'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
+const Campaigns = lazy(() => import('./pages/Campaigns'))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -52,6 +53,7 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="systems/:id" element={<SystemDetail />} />
                   <Route path="findings" element={<Findings />} />
                   <Route path="scans" element={<Scans />} />
+                  <Route path="campaigns" element={<Campaigns />} />
                   <Route path="settings" element={<SettingsPage />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />
