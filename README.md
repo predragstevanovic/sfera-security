@@ -4,6 +4,8 @@
 
 Organizations (tenants) register their **Systems** and the **Components** inside them (application repos, SQL/DDL databases, data-engineering pipelines). Linking a GitHub repository or uploading a folder / `.zip` starts a scan automatically with five free, open-source scanners. Findings are normalized into one model and deduplicated across scans. Each one gets an SLA deadline (Critical 30d · High 60d · Medium 90d · Low 120d), and you can export a branded PDF report in one click.
 
+> **Live console:** https://sfera-security.vercel.app · **API:** https://sfera.138-2-169-195.sslip.io ([health](https://sfera.138-2-169-195.sslip.io/actuator/health))
+
 | Layer | Stack | Hosting |
 | --- | --- | --- |
 | Console | React 19, TypeScript, Vite 7, Tailwind CSS 4, TanStack Table/Query, Recharts | Vercel |
@@ -66,6 +68,9 @@ cd frontend && npm run build
 
 ## Deploy
 
-- **API:** `deploy/docker-compose.yml` on the OCI VM. It joins the existing Caddy network; `deploy/Caddyfile.sfera` adds the HTTPS site and `caddy reload` applies it without downtime.
-- **Console:** Vercel project from `frontend/`, with `VITE_API_BASE_URL` set to the API URL.
+- **API:** `deploy/docker-compose.yml` on the OCI VM (ARM64), next to the existing gateway.
+  - It joins the existing Caddy network (`deploy_default`).
+  - `deploy/Caddyfile.sfera` adds the HTTPS site, and `caddy reload` applies it without downtime.
+  - Supabase is reached through the session pooler (`aws-0-eu-central-1.pooler.supabase.com:5432`, IPv4, TLS).
+- **Console:** Vercel project `sfera-security`, deployed from `frontend/` with `vercel deploy --prod`. `VITE_API_BASE_URL` is stored in the project settings.
 - **Secrets:** only in `deploy/.env` on the VM and in Vercel project settings, never in git.
