@@ -29,6 +29,16 @@ public class PdfReportService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMM yyyy").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter DATETIME = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm 'UTC'").withZone(ZoneOffset.UTC);
     private static final int MAX_ROWS = 250;
+    /** The Sfera mark, embedded as a data URI so the PDF needs no external resources. */
+    private static final String LOGO = logo();
+
+    private static String logo() {
+        try (var in = PdfReportService.class.getResourceAsStream("/brand/sfera-mark.png")) {
+            return in == null ? "" : "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(in.readAllBytes());
+        } catch (IOException e) {
+            return "";
+        }
+    }
 
     public byte[] systemReport(Tenant tenant, SecuritySystem system, List<Component> components, List<Finding> findings,
                                List<Scan> recentScans) {
@@ -103,7 +113,7 @@ public class PdfReportService {
     }
 
     private static String header(String kind, String subject, Tenant tenant, Instant now) {
-        return "<div class='brand'><table class='bar'><tr><td><span class='logo'>S</span> <span class='name'>Sfera Security</span>"
+        return "<div class='brand'><table class='bar'><tr><td><img class='logo' src='" + LOGO + "'/> <span class='name'>Sfera</span>"
                 + "<div class='tag'>Application Security Posture Management</div></td><td class='right'>"
                 + esc(tenant.getName()) + "<br/><span class='small'>Generated " + DATETIME.format(now) + "</span></td></tr></table></div>"
                 + "<div class='kind'>" + esc(kind) + "</div><h1>" + esc(subject) + "</h1>";
@@ -220,14 +230,14 @@ public class PdfReportService {
     private static final String CSS = """
             @page { size: A4; margin: 16mm 14mm 18mm 14mm; }
             body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #1e2433; }
-            .brand { background: #0b1020; color: #fff; padding: 10px 14px; border-radius: 6px; border-bottom: 3px solid #7c5cff; }
+            .brand { background: #ffffff; color: #3d4551; padding: 6px 2px 10px 2px; border-bottom: 3px solid #6cc24a; }
             .bar { width: 100%; border-collapse: collapse; }
-            .bar td { border: none; padding: 0; color: #fff; vertical-align: middle; }
-            .logo { background: #7c5cff; color: #fff; font-size: 11pt; font-weight: bold; padding: 1px 6px; border-radius: 4px; }
-            .name { font-size: 15pt; font-weight: bold; letter-spacing: 0.5px; }
-            .tag { font-size: 7.5pt; color: #a9b1d6; margin-top: 2px; }
+            .bar td { border: none; padding: 0; color: #3d4551; vertical-align: middle; }
+            .logo { width: 30px; height: 30px; vertical-align: middle; }
+            .name { font-size: 19pt; font-weight: bold; vertical-align: middle; color: #3d4551; }
+            .tag { font-size: 7.5pt; color: #6b7389; margin-top: 2px; }
             .right { text-align: right; font-size: 9pt; }
-            .kind { margin-top: 16px; text-transform: uppercase; letter-spacing: 1.5px; font-size: 7.5pt; color: #7c5cff; font-weight: bold; }
+            .kind { margin-top: 16px; text-transform: uppercase; letter-spacing: 1.5px; font-size: 7.5pt; color: #4f9a2f; font-weight: bold; }
             h1 { font-size: 18pt; margin: 2px 0 6px 0; color: #0b1020; }
             h2 { font-size: 11.5pt; margin: 18px 0 6px 0; color: #0b1020; border-bottom: 1px solid #e3e6ef; padding-bottom: 3px; }
             .count { color: #8a91a6; font-weight: normal; }

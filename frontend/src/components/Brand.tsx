@@ -1,35 +1,32 @@
 import { cn } from '../lib/format'
 
 /**
- * Sfera mark: a heavy ring (the sphere) cut by a brutalist "S" built from two thick,
- * butt-capped 3/4 arcs. Geometry only, so it stays crisp from 16px favicons to hero size.
+ * Sfera mark: a slate sphere crossed by two orbits, each with a green inner edge.
+ * Pure vector, so the same mark serves 16px favicons and the hero logo. Uses --mark
+ * for the slate parts so it stays visible in dark mode.
  */
-export function SferaMark({ size = 32, className, mono = false }: { size?: number; className?: string; mono?: boolean }) {
-  const id = `sm-${size}-${mono ? 'm' : 'c'}`
+export function SferaMark({ size = 32, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" className={className} role="img" aria-label="Sfera Security">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={mono ? 'currentColor' : '#84cc16'} />
-          <stop offset="1" stopColor={mono ? 'currentColor' : '#7c5cff'} />
-        </linearGradient>
-      </defs>
-      <circle cx="32" cy="32" r="28" fill="none" stroke={`url(#${id})`} strokeWidth="6" />
-      <path d="M44 22 A12 10 0 1 0 32 32" fill="none" stroke={`url(#${id})`} strokeWidth="8" strokeLinecap="butt" />
-      <path d="M32 32 A12 10 0 1 1 20 42" fill="none" stroke={`url(#${id})`} strokeWidth="8" strokeLinecap="butt" />
-      <rect x="45" y="9" width="7" height="7" fill={mono ? 'currentColor' : '#84cc16'} />
+    <svg width={size} height={size} viewBox="0 0 100 100" className={className} role="img" aria-label="Sfera">
+      <g fill="none" transform="translate(50 50)">
+        <circle r="41" stroke="var(--mark)" strokeWidth="7" />
+        {[45, -45].map((a) => (
+          <g key={a} transform={`rotate(${a})`}>
+            <ellipse rx="40" ry="21" stroke="var(--mark)" strokeWidth="7" />
+            <ellipse rx="36.2" ry="17.2" stroke="var(--color-acid)" strokeWidth="3.4" />
+          </g>
+        ))}
+      </g>
     </svg>
   )
 }
 
+/** Main logo: the mark with the "Sfera" wordmark (Montserrat Bold). */
 export function Wordmark({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
       <SferaMark size={compact ? 28 : 34} />
-      <div className="leading-none">
-        <div className="font-display text-[15px] font-black tracking-[0.18em] text-fg">SFERA</div>
-        {!compact && <div className="mt-1 text-[9.5px] font-semibold tracking-[0.32em] text-faint">SECURITY</div>}
-      </div>
+      <span className={cn('font-display font-bold leading-none tracking-tight text-[var(--mark)]', compact ? 'text-[19px]' : 'text-[22px]')}>Sfera</span>
     </div>
   )
 }
@@ -45,8 +42,8 @@ export function OrbitalEmblem({ className }: { className?: string }) {
       <svg viewBox="0 0 600 600" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
         <defs>
           <linearGradient id="orb-lime" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#84cc16" />
-            <stop offset="1" stopColor="#7c5cff" />
+            <stop offset="0" stopColor="#6cc24a" />
+            <stop offset="1" stopColor="#3d4551" />
           </linearGradient>
           <linearGradient id="orb-violet" x1="1" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#7c5cff" stopOpacity="0.9" />
@@ -66,7 +63,7 @@ export function OrbitalEmblem({ className }: { className?: string }) {
         <g className="orbit orbit-cw-90">
           {ticks.map((i) => (
             <line key={i} x1="300" y1={i % 10 === 0 ? 14 : 22} x2="300" y2="30"
-              stroke={i % 10 === 0 ? '#84cc16' : 'currentColor'} strokeOpacity={i % 10 === 0 ? 1 : 0.28}
+              stroke={i % 10 === 0 ? '#6cc24a' : 'currentColor'} strokeOpacity={i % 10 === 0 ? 1 : 0.28}
               strokeWidth={i % 10 === 0 ? 3 : 1.2} transform={`rotate(${i * 3} 300 300)`} />
           ))}
         </g>
@@ -74,7 +71,7 @@ export function OrbitalEmblem({ className }: { className?: string }) {
         {/* 2 · thin orbit with satellites, counter-clockwise */}
         <g className="orbit orbit-ccw-40">
           <circle cx="300" cy="300" r="252" fill="none" stroke="currentColor" strokeOpacity="0.16" />
-          <circle cx="300" cy="48" r="7" fill="#84cc16" />
+          <circle cx="300" cy="48" r="7" fill="#6cc24a" />
           <rect x="543" y="293" width="12" height="12" fill="#7c5cff" />
           <circle cx="122" cy="478" r="4" fill="#22d3ee" />
         </g>
@@ -101,7 +98,7 @@ export function OrbitalEmblem({ className }: { className?: string }) {
         {/* 6 · inner sweep: radar beam */}
         <g className="orbit orbit-cw-8">
           <path d="M300 300 L300 142 A158 158 0 0 1 420 197 Z" fill="url(#orb-lime)" fillOpacity="0.14" />
-          <line x1="300" y1="300" x2="300" y2="142" stroke="#84cc16" strokeOpacity="0.7" strokeWidth="1.5" />
+          <line x1="300" y1="300" x2="300" y2="142" stroke="#6cc24a" strokeOpacity="0.7" strokeWidth="1.5" />
         </g>
 
         <circle cx="300" cy="300" r="158" fill="none" stroke="currentColor" strokeOpacity="0.14" />
@@ -109,9 +106,8 @@ export function OrbitalEmblem({ className }: { className?: string }) {
       </svg>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <SferaMark size={58} />
-        <div className="mt-3 font-display text-[clamp(28px,4.6vw,46px)] font-black leading-none tracking-[0.12em]">SFERA</div>
-        <div className="mt-2 text-[10px] font-semibold tracking-[0.45em] text-faint">SECURITY</div>
+        <SferaMark size={78} />
+        <div className="mt-2 font-display text-[clamp(32px,4.8vw,50px)] font-bold leading-none tracking-tight text-[var(--mark)]">Sfera</div>
       </div>
     </div>
   )
