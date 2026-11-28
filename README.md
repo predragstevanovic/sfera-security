@@ -1,0 +1,71 @@
+# Sfera Security
+
+**Multi-tenant Application Security Posture Management (ASPM) and vulnerability remediation tracking.**
+
+Organizations (tenants) register their **Systems** and the **Components** inside them (application repos, SQL/DDL databases, data-engineering pipelines). Linking a GitHub repository or uploading a folder / `.zip` starts a scan automatically with five free, open-source scanners. Findings are normalized into one model and deduplicated across scans. Each one gets an SLA deadline (Critical 30d · High 60d · Medium 90d · Low 120d), and you can export a branded PDF report in one click.
+
+| Layer | Stack | Hosting |
+| --- | --- | --- |
+| Console | React 19, TypeScript, Vite 7, Tailwind CSS 4, TanStack Table/Query, Recharts | Vercel |
+| API + scan worker | Java 21, Spring Boot 4.0 (Web MVC, Data JPA, Security, OAuth2 resource server), Flyway | Oracle Cloud (ARM VM, Docker, Caddy TLS) |
+| Database | PostgreSQL | Supabase |
+| Scanners | Trivy, Grype, Semgrep OSS (+ Sfera SQL/Data rules), Gitleaks, TruffleHog | bundled in the API image |
+
+## Free scanner stack
+
+| Check | Replaces | Sfera uses | Category |
+| --- | --- | --- | --- |
+| SCA (Maven, npm, pip, Go) | Black Duck | Trivy `fs` + Grype `dir:` | `SCA` |
+| Container & base image | Prisma Cloud / Twistlock | Trivy misconfig on Dockerfiles + `trivy image` on every `FROM` image | `CONTAINER` |
+| IaC | Prisma Cloud | Trivy misconfig (Terraform, K8s, Helm) | `IAC` |
+| SAST | Coverity / Sonar | Semgrep OSS `p/default` + `sfera-rules.yml` (GRANT ALL TO PUBLIC, passwords in DDL, SUPERUSER, RLS disabled, `sslmode=disable`, credentials in connection strings / dbt profiles, SQL f-strings in ETL) | `SAST` |
+| Secrets | GitHub Advanced Security | Gitleaks + TruffleHog (verified live secrets → CRITICAL) | `SECRET` |
+
+## Core rules
+
+- **Tenant isolation:** the tenant comes only from the signed JWT, and every query filters by `tenant_id`.
+- **Fingerprint:** `SHA256(component_id | scanner | rule_or_cve | file_path | package)`.
+- **Dedup:**
+  - Seen again: only `last_seen_at` moves.
+  - New: `first_seen_at = now`, and `due_date` comes from the tenant SLA.
+  - Missing from a new scan: `RESOLVED`, but only if that scanner ran successfully.
+  - Reappearing: reopened with a fresh SLA clock.
+- **SLA status:** `BREACHED` (past due) · `AT_RISK` (≤ 7 days) · `ON_TRACK`.
+- **Async scans:**
+  - `POST /api/components/{id}/scans` returns `202 Accepted` + `scanId`.
+  - Work happens in `/tmp/scans/{tenantId}/{scanId}`, which is always deleted in `finally`.
+- **Source safety:**
+  - Only public HTTPS repos on github.com / gitlab.com / bitbucket.org are cloned.
+  - Zip-slip and zip-bomb protection.
+  - Scanners run via `ProcessBuilder` (no shell) with timeouts.
+
+## Run locally
+
+```bash
+# database
+docker run -d --name sfera-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=sfera -p 5432:5432 postgres:16-alpine
+
+# API (JDK 21) — or build the full image with scanners: docker build -t sfera-backend backend
+cd backend && mvn spring-boot:run     # http://localhost:8080, demo data seeded on first start
+
+# console
+cd frontend && cp .env.example .env.local && npm install && npm run dev   # http://localhost:5173
+```
+
+Demo accounts (password `SferaDemo!2026`):
+- `ciso@sfera.demo`: admin in all three organizations
+- `analyst@acme.demo`: analyst at Acme Fintech
+- `viewer@helios.demo`: read-only at Helios Health
+
+## Tests
+
+```bash
+cd backend && mvn test     # dedup + SLA rules, all five parsers, zip-slip, repo allow-list, stack detection
+cd frontend && npm run build
+```
+
+## Deploy
+
+- **API:** `deploy/docker-compose.yml` on the OCI VM. It joins the existing Caddy network; `deploy/Caddyfile.sfera` adds the HTTPS site and `caddy reload` applies it without downtime.
+- **Console:** Vercel project from `frontend/`, with `VITE_API_BASE_URL` set to the API URL.
+- **Secrets:** only in `deploy/.env` on the VM and in Vercel project settings, never in git.

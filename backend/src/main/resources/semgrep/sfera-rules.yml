@@ -1,0 +1,113 @@
+# Sfera Security — SQL / database / data-engineering rules for Semgrep OSS.
+# Loaded next to the public p/default ruleset on every scan.
+rules:
+  - id: sfera.sql.grant-all-to-public
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    pattern-regex: (?i)GRANT\s+ALL(\s+PRIVILEGES)?\s+ON\s+[^;]+\s+TO\s+PUBLIC
+    message: >-
+      GRANT ALL ... TO PUBLIC gives every database role full access. Grant the minimal privileges
+      to a dedicated application role instead.
+    severity: ERROR
+    metadata:
+      sfera-severity: CRITICAL
+      category: security
+      cwe: "CWE-732: Incorrect Permission Assignment for Critical Resource"
+      references: ["https://www.postgresql.org/docs/current/sql-grant.html"]
+
+  - id: sfera.sql.password-in-ddl
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    pattern-regex: (?i)(CREATE|ALTER)\s+(USER|ROLE|LOGIN)\s+\S+[^;]*PASSWORD\s+'[^']+'
+    message: >-
+      A database user is created with a plaintext password in a migration script. Provision the
+      password from a secrets manager at deploy time.
+    severity: ERROR
+    metadata:
+      sfera-severity: HIGH
+      category: security
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+
+  - id: sfera.sql.superuser-role
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    pattern-regex: (?i)(CREATE|ALTER)\s+(USER|ROLE)\s+\S+[^;]*\bSUPERUSER\b
+    message: Application roles must not be SUPERUSER. Use least-privilege roles.
+    severity: ERROR
+    metadata:
+      sfera-severity: HIGH
+      category: security
+      cwe: "CWE-250: Execution with Unnecessary Privileges"
+
+  - id: sfera.sql.row-level-security-disabled
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    pattern-regex: (?i)ALTER\s+TABLE\s+\S+\s+(DISABLE|NO\s+FORCE)\s+ROW\s+LEVEL\s+SECURITY
+    message: Row level security is disabled on a table. Multi-tenant data may leak across tenants.
+    severity: WARNING
+    metadata:
+      sfera-severity: HIGH
+      category: security
+      cwe: "CWE-284: Improper Access Control"
+
+  - id: sfera.data.ssl-disabled-connection
+    languages: [generic]
+    pattern-regex: (?i)sslmode\s*=\s*(disable|allow)|useSSL\s*=\s*false|ssl\s*=\s*false
+    message: >-
+      A database connection disables TLS. Credentials and data travel in clear text. Use
+      sslmode=require (or verify-full).
+    severity: WARNING
+    metadata:
+      sfera-severity: MEDIUM
+      category: security
+      cwe: "CWE-319: Cleartext Transmission of Sensitive Information"
+
+  - id: sfera.data.credentials-in-connection-string
+    languages: [generic]
+    pattern-regex: (?i)\b(postgres(ql)?|mysql|mssql|sqlserver|mongodb(\+srv)?|redis|snowflake|oracle)://[^\s:/@'"]+:[^\s@'"$%{]{3,}@
+    message: >-
+      A connection string embeds a username and password. Move credentials to environment
+      variables or a secrets manager (Airflow connections, dbt profiles env_var(), Vault).
+    severity: ERROR
+    metadata:
+      sfera-severity: HIGH
+      category: security
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+
+  - id: sfera.data.dbt-hardcoded-password
+    languages: [yaml]
+    paths:
+      include: ["profiles.yml", "*profiles*.yml"]
+    patterns:
+      - pattern: |
+          password: $PW
+      - metavariable-regex:
+          metavariable: $PW
+          regex: ^(?!.*env_var).+
+    message: dbt profile contains a literal password. Use "{{ env_var('DBT_PASSWORD') }}".
+    severity: ERROR
+    metadata:
+      sfera-severity: HIGH
+      category: security
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+
+  - id: sfera.python.sql-string-format
+    languages: [python]
+    patterns:
+      - pattern-either:
+          - pattern: $CUR.execute(f"...", ...)
+          - pattern: $CUR.execute("..." % $X, ...)
+          - pattern: $CUR.execute("..." + $X, ...)
+          - pattern: $CUR.execute("...".format(...), ...)
+    message: >-
+      SQL is built with string formatting inside a pipeline/ETL job. Use parameterized queries
+      to prevent SQL injection.
+    severity: ERROR
+    metadata:
+      sfera-severity: HIGH
+      category: security
+      cwe: "CWE-89: SQL Injection"

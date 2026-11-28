@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: sfera-platform
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SUPABASE_DB_URL:jdbc:postgresql://localhost:5432/sfera}
+    username: ${SUPABASE_DB_USER:postgres}
+    password: ${SUPABASE_DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:8}
+      minimum-idle: 1
+      connection-timeout: 15000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    default-schema: ${SFERA_DB_SCHEMA:public}
+    schemas: ${SFERA_DB_SCHEMA:public}
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 250MB
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  shutdown: graceful
+  tomcat:
+    # folder uploads send one multipart part per file
+    max-part-count: 25000
+    max-swallow-size: 250MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+sfera:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    ttl-minutes: ${JWT_TTL_MINUTES:480}
+  cors:
+    allowed-origins: ${FRONTEND_ORIGINS:http://localhost:5173}
+  scans:
+    work-dir: ${SCAN_WORK_DIR:/tmp/scans}
+    upload-dir: ${UPLOAD_DIR:/data/uploads}
+    timeout-minutes: ${SCAN_TIMEOUT_MINUTES:15}
+    max-concurrent: ${SCAN_MAX_CONCURRENT:2}
+  demo:
+    seed: ${SFERA_SEED_DEMO:true}

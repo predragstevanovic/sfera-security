@@ -1,0 +1,33 @@
+# Sfera Security API + scan worker on the shared OCI VM.
+# It joins the existing reverse-proxy network so the Caddy already running there
+# terminates TLS for sfera.<ip>.sslip.io and forwards to sfera-api:8080.
+#   cp .env.example .env   # fill in values (never commit .env)
+#   docker compose up -d --build
+services:
+  sfera-api:
+    build: ../backend
+    image: sfera-backend:latest
+    container_name: sfera-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+    expose:
+      - "8080"
+    volumes:
+      - sfera_data:/data          # uploads + Trivy/Grype vulnerability DB cache
+    networks:
+      - proxy
+    deploy:
+      resources:
+        limits:
+          memory: 2560m             # JVM + concurrent scanner processes
+          cpus: "0.9"
+
+volumes:
+  sfera_data:
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-deploy_default}

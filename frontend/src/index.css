@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Unbounded", "Inter", ui-sans-serif, sans-serif;
+  --color-acid: #d4ff3a;
+
+  --color-brand-50: #f1efff;
+  --color-brand-100: #e4e0ff;
+  --color-brand-300: #b4a9ff;
+  --color-brand-400: #9a8aff;
+  --color-brand-500: #7c5cff;
+  --color-brand-600: #6a45f5;
+  --color-brand-700: #5833d6;
+  --color-cyan-glow: #22d3ee;
+
+  --color-sev-critical: #f43f5e;
+  --color-sev-high: #f97316;
+  --color-sev-medium: #eab308;
+  --color-sev-low: #3b82f6;
+  --color-ok: #10b981;
+}
+
+/* Semantic surface tokens: light first, dark overrides. */
+:root {
+  --bg: #f6f7fb;
+  --panel: #ffffff;
+  --panel-2: #f1f3f9;
+  --border: #e4e7f0;
+  --text: #0f1424;
+  --muted: #5c6579;
+  --faint: #8a92a6;
+  color-scheme: light;
+}
+.dark {
+  --bg: #070a14;
+  --panel: #0e1322;
+  --panel-2: #141a2c;
+  --border: #1f2740;
+  --text: #e8ebf5;
+  --muted: #98a1ba;
+  --faint: #636c86;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--border);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+
+::selection { background: color-mix(in srgb, var(--color-brand-500) 35%, transparent); }
+
+* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.dark .card { box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -20px rgb(0 0 0 / 0.7); }
+:root:not(.dark) .card { box-shadow: 0 1px 2px rgb(15 20 36 / 0.04), 0 10px 30px -22px rgb(15 20 36 / 0.25); }
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+
+@keyframes float-a { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(40px, -30px) scale(1.08); } }
+@keyframes float-b { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-50px, 30px) scale(0.95); } }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(124 92 255 / 0.5); } 100% { box-shadow: 0 0 0 10px rgb(124 92 255 / 0); } }
+
+/* Orbital emblem rings: each rotates around the SVG centre at its own speed / direction. */
+.orbit { transform-box: view-box; transform-origin: 300px 300px; }
+.orbit-cw-8 { animation: spin 8s linear infinite; }
+.orbit-cw-24 { animation: spin 24s linear infinite; }
+.orbit-cw-50 { animation: spin 50s linear infinite; }
+.orbit-cw-90 { animation: spin 90s linear infinite; }
+.orbit-ccw-40 { animation: spin 40s linear infinite reverse; }
+.orbit-ccw-60 { animation: spin 60s linear infinite reverse; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.orb-a { animation: float-a 14s ease-in-out infinite; }
+.orb-b { animation: float-b 18s ease-in-out infinite; }
+.spin-slow { animation: spin-slow 40s linear infinite; }
+.fade-up { animation: fade-up 0.35s ease-out both; }
+.pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-a, .orb-b, .spin-slow, .fade-up, .pulse-ring, .orbit { animation: none !important; }
+}
+
+.recharts-cartesian-grid line { stroke: var(--border); }
+.recharts-text { fill: var(--faint); font-size: 11px; }
