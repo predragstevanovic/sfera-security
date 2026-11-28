@@ -1,91 +1,91 @@
 # Sfera Security — System Design
 
-> **Konzola:** https://sfera-security.vercel.app · **API:** https://sfera.138-2-169-195.sslip.io · **Health:** [`/actuator/health`](https://sfera.138-2-169-195.sslip.io/actuator/health)
+> **Console:** https://sfera-security.vercel.app · **API:** https://sfera.138-2-169-195.sslip.io · **Health:** [`/actuator/health`](https://sfera.138-2-169-195.sslip.io/actuator/health)
 >
-> Dijagrami su u Mermaid formatu; GitHub ih crta automatski.
+> Diagrams use Mermaid; GitHub renders them automatically.
 
 ---
 
-## Sadržaj
+## Contents
 
-1. [Šta je Sfera Security](#1-šta-je-sfera-security)
-2. [Arhitektura na jednoj slici](#2-arhitektura-na-jednoj-slici)
-3. [Deployment topologija](#3-deployment-topologija)
-4. [Domenski model](#4-domenski-model)
-5. [Multi-tenant izolacija i bezbednost](#5-multi-tenant-izolacija-i-bezbednost)
-6. [Skeniranje: od linka do nalaza](#6-skeniranje-od-linka-do-nalaza)
-7. [Besplatni skeneri](#7-besplatni-skeneri)
-8. [Deduplikacija i životni ciklus nalaza](#8-deduplikacija-i-životni-ciklus-nalaza)
-9. [SLA politika](#9-sla-politika)
-10. [Prioritizacija po riziku i threat intelligence](#10-prioritizacija-po-riziku-i-threat-intelligence)
-11. [Remediation funkcionalnosti](#11-remediation-funkcionalnosti)
-12. [Notifikacije (webhooks)](#12-notifikacije-webhooks)
-13. [Pozadinski poslovi](#13-pozadinski-poslovi)
-14. [Izveštaji: dashboard, PDF, CSV, audit](#14-izveštaji-dashboard-pdf-csv-audit)
-15. [Frontend konzola](#15-frontend-konzola)
+1. [What Sfera Security is](#1-what-sfera-security-is)
+2. [Architecture at a glance](#2-architecture-at-a-glance)
+3. [Deployment topology](#3-deployment-topology)
+4. [Domain model](#4-domain-model)
+5. [Multi-tenant isolation and security](#5-multi-tenant-isolation-and-security)
+6. [Scanning: from link to findings](#6-scanning-from-link-to-findings)
+7. [Free scanners](#7-free-scanners)
+8. [Deduplication and finding lifecycle](#8-deduplication-and-finding-lifecycle)
+9. [SLA policy](#9-sla-policy)
+10. [Risk-based prioritization and threat intelligence](#10-risk-based-prioritization-and-threat-intelligence)
+11. [Remediation features](#11-remediation-features)
+12. [Notifications (webhooks)](#12-notifications-webhooks)
+13. [Background jobs](#13-background-jobs)
+14. [Reporting: dashboard, PDF, CSV, audit](#14-reporting-dashboard-pdf-csv-audit)
+15. [Frontend console](#15-frontend-console)
 16. [REST API](#16-rest-api)
-17. [Baza podataka](#17-baza-podataka)
-18. [Konfiguracija i operacije](#18-konfiguracija-i-operacije)
-19. [Testiranje](#19-testiranje)
-20. [Ograničenja i roadmap](#20-ograničenja-i-roadmap)
+17. [Database](#17-database)
+18. [Configuration and operations](#18-configuration-and-operations)
+19. [Testing](#19-testing)
+20. [Limitations and roadmap](#20-limitations-and-roadmap)
 
 ---
 
-## 1. Šta je Sfera Security
+## 1. What Sfera Security is
 
-Sfera Security je **multi-tenant ASPM** (Application Security Posture Management) i **vulnerability remediation tracking** platforma.
+Sfera Security is a **multi-tenant ASPM** (Application Security Posture Management) and **vulnerability remediation tracking** platform.
 
-Organizacija (tenant) registruje **sisteme** (proizvode) i njihove **komponente**: aplikativne repozitorijume, SQL/DDL baze i data-engineering pajplajne. Kada se doda GitHub link ili uploaduje folder/`.zip`, Sfera automatski pokreće pet besplatnih skenera, a rezultate:
+An organization (tenant) registers its **systems** (products) and their **components**: application repositories, SQL/DDL databases and data-engineering pipelines. When a GitHub link is added or a folder/`.zip` is uploaded, Sfera automatically runs five free scanners and then:
 
-- normalizuje u jedinstven model nalaza,
-- deduplikuje kroz skenove,
-- svakom nalazu dodeli SLA rok i prioritet po stvarnom riziku,
-- vodi kroz ceo tok popravke (vlasnik, workflow, izuzeci, kampanje),
-- prikazuje na dashboardu i izvozi kao PDF/CSV.
+- normalizes the results into a single finding model,
+- deduplicates them across scans,
+- gives every finding an SLA deadline and a priority based on real risk,
+- drives the whole remediation workflow (owner, workflow state, exceptions, campaigns),
+- shows everything on a dashboard and exports it as PDF/CSV.
 
-**Ključna ideja:** od hiljada nalaza tim treba da zna *šta prvo da popravi*. Na živim podacima, od 3034 otvorena nalaza samo **6 je P1**, npr. Log4Shell (CISA KEV, EPSS 0.99999).
+**Core idea:** out of thousands of findings, a team needs to know *what to fix first*. On live data, only **6 of 3,034** open findings are **P1**, e.g. Log4Shell (CISA KEV, EPSS 0.99999).
 
 ---
 
-## 2. Arhitektura na jednoj slici
+## 2. Architecture at a glance
 
 ```mermaid
 flowchart LR
-    U["👤 Korisnik<br/>(browser)"] -->|HTTPS| V["React konzola<br/>Vercel CDN"]
+    U["👤 User<br/>(browser)"] -->|HTTPS| V["React console<br/>Vercel CDN"]
     V -->|"REST + JWT<br/>HTTPS"| C["Caddy 2<br/>TLS · HSTS"]
     subgraph OCI["☁️ Oracle Cloud VM · ARM64 · Docker"]
         C --> API["Spring Boot 4 API<br/>+ scan worker"]
-        API --> SC["Skeneri (CLI)<br/>Trivy · Grype · Semgrep<br/>Gitleaks · TruffleHog"]
-        API --> FS[("/data<br/>upload + vuln DB cache")]
-        API --> TMP[("/tmp/scans<br/>radni folder, briše se")]
+        API --> SC["Scanners (CLI)<br/>Trivy · Grype · Semgrep<br/>Gitleaks · TruffleHog"]
+        API --> FS[("/data<br/>uploads + vuln DB cache")]
+        API --> TMP[("/tmp/scans<br/>work dir, always deleted")]
     end
     API -->|"JDBC + TLS<br/>session pooler :5432"| DB[("Supabase<br/>PostgreSQL")]
-    API -->|git clone --depth 1| GH["GitHub / GitLab /<br/>Bitbucket (javni repo)"]
-    API -->|feed| TI["CISA KEV<br/>FIRST EPSS"]
-    API -->|"POST potpisan HMAC"| WH["Slack / Teams /<br/>SIEM webhook"]
+    API -->|git clone --depth 1| GH["GitHub / GitLab /<br/>Bitbucket (public repo)"]
+    API -->|feeds| TI["CISA KEV<br/>FIRST EPSS"]
+    API -->|"POST, HMAC-signed"| WH["Slack / Teams /<br/>SIEM webhook"]
 ```
 
-| Sloj | Tehnologija | Gde radi |
+| Layer | Technology | Runs on |
 | :--- | :--- | :--- |
-| Konzola | React 19, TypeScript, Vite 7, Tailwind CSS 4, TanStack Query/Table, Recharts, Montserrat | Vercel (statički SPA) |
-| API + worker | Java 21, Spring Boot 4.0 (Web MVC, Data JPA, Security, OAuth2 Resource Server), Flyway, virtuelni thread-ovi | OCI VM, Docker kontejner `sfera-api` |
-| Reverse proxy | Caddy 2 (automatski Let's Encrypt sertifikat preko sslip.io) | Isti VM, deljen sa AetherGate |
-| Baza | PostgreSQL | Supabase (eu-central-1), preko session pooler-a |
-| Skeneri | Trivy, Grype, Semgrep OSS, Gitleaks, TruffleHog | U istom Docker image-u kao API |
-| PDF | OpenHTMLToPDF (XHTML + CSS → PDF) | U API-ju |
+| Console | React 19, TypeScript, Vite 7, Tailwind CSS 4, TanStack Query/Table, Recharts, Montserrat | Vercel (static SPA) |
+| API + worker | Java 21, Spring Boot 4.0 (Web MVC, Data JPA, Security, OAuth2 Resource Server), Flyway, virtual threads | OCI VM, Docker container `sfera-api` |
+| Reverse proxy | Caddy 2 (automatic Let's Encrypt certificate via sslip.io) | Same VM, shared with AetherGate |
+| Database | PostgreSQL | Supabase (eu-central-1), via the session pooler |
+| Scanners | Trivy, Grype, Semgrep OSS, Gitleaks, TruffleHog | Inside the same Docker image as the API |
+| PDF | OpenHTMLToPDF (XHTML + CSS → PDF) | Inside the API |
 
-**Zašto jedan proces za API i worker?** Na jednom VM-u to je najjednostavnije i najjeftinije. Skenovi se ipak izvršavaju **asinhrono**: API vraća `202 Accepted` za nekoliko milisekundi, a rad ide na virtuelnom thread-u. Broj istovremenih skenera ograničava semafor (`SCAN_MAX_CONCURRENT`).
+**Why one process for API and worker?** On a single VM it is the simplest and cheapest option. Scans still run **asynchronously**: the API returns `202 Accepted` within milliseconds and the work runs on a virtual thread. A semaphore (`SCAN_MAX_CONCURRENT`) caps how many scans run at once.
 
 ---
 
-## 3. Deployment topologija
+## 3. Deployment topology
 
 ```mermaid
 flowchart TB
     subgraph VM["OCI VM 138.2.169.195 · Ubuntu · aarch64 · 6 GB"]
-        subgraph NET["Docker mreža deploy_default"]
+        subgraph NET["Docker network deploy_default"]
             CADDY["caddy:2-alpine<br/>:80 / :443"]
-            AG["aethergate-backend<br/>(drugi projekat)"]
+            AG["aethergate-backend<br/>(separate project)"]
             SF["sfera-api<br/>mem limit 2.5 GB"]
         end
         VOL[("volume sfera_data<br/>/data")]
@@ -95,54 +95,54 @@ flowchart TB
     SF --- VOL
 ```
 
-- **Deljen VM.** Sfera radi pored AetherGate API-ja. Pridružuje se postojećoj Docker mreži `deploy_default`, a postojeći Caddy dobija dodatni site blok (`deploy/Caddyfile.sfera`). Promena se primenjuje sa `caddy reload`, bez restarta, pa AetherGate ne pada.
-- **Domen.** `sfera.138-2-169-195.sslip.io` je "magični" DNS koji se razrešava na IP VM-a, pa Caddy sam dobija TLS sertifikat.
-- **Baza.** Supabase projekat je kreiran kroz Vercel integraciju. VM nema IPv6, pa se konekcija ostvaruje preko **session pooler-a** (`aws-0-eu-central-1.pooler.supabase.com:5432`, IPv4, `sslmode=require`).
-- **Frontend.** Vercel projekat `sfera-security`, deploy preko CLI-ja. `VITE_API_BASE_URL` je u podešavanjima projekta, a `vercel.json` radi SPA routing i postavlja security header-e.
-- **Tajne.** Samo u `~/sfera/deploy/.env` na VM-u (chmod 600) i u Vercel podešavanjima, nikad u git-u.
+- **Shared VM.** Sfera runs next to the AetherGate API. It joins the existing Docker network `deploy_default`, and the existing Caddy gets one extra site block (`deploy/Caddyfile.sfera`). The change is applied with `caddy reload`, not a restart, so AetherGate never goes down.
+- **Domain.** `sfera.138-2-169-195.sslip.io` is a "magic" DNS name that resolves to the VM's IP, so Caddy obtains the TLS certificate on its own.
+- **Database.** The Supabase project was created through the Vercel integration. The VM has no IPv6, so it connects through the **session pooler** (`aws-0-eu-central-1.pooler.supabase.com:5432`, IPv4, `sslmode=require`).
+- **Frontend.** Vercel project `sfera-security`, deployed with the CLI. `VITE_API_BASE_URL` lives in the project settings; `vercel.json` handles SPA routing and sets security headers.
+- **Secrets.** Only in `~/sfera/deploy/.env` on the VM (chmod 600) and in Vercel project settings, never in git.
 
 ---
 
-## 4. Domenski model
+## 4. Domain model
 
 ```mermaid
 erDiagram
-    TENANT ||--o{ MEMBERSHIP : ima
-    APP_USER ||--o{ MEMBERSHIP : "član u"
-    TENANT ||--o{ TEAM : ima
-    TENANT ||--o{ SYSTEM : ima
-    TEAM |o--o{ SYSTEM : "vlasnik"
-    SYSTEM ||--o{ COMPONENT : sadrži
-    COMPONENT ||--o{ SCAN : skenira
-    COMPONENT ||--o{ FINDING : ima
-    TENANT ||--o{ CAMPAIGN : vodi
-    CAMPAIGN |o--o{ FINDING : grupiše
-    APP_USER |o--o{ FINDING : "zadužen"
-    FINDING ||--o{ FINDING_ACTIVITY : "timeline"
-    TENANT ||--o{ WEBHOOK : konfiguriše
-    TENANT ||--o{ AUDIT_EVENT : beleži
-    APP_USER ||--o{ SAVED_VIEW : čuva
+    TENANT ||--o{ MEMBERSHIP : has
+    APP_USER ||--o{ MEMBERSHIP : "member of"
+    TENANT ||--o{ TEAM : has
+    TENANT ||--o{ SYSTEM : has
+    TEAM |o--o{ SYSTEM : owns
+    SYSTEM ||--o{ COMPONENT : contains
+    COMPONENT ||--o{ SCAN : "scanned by"
+    COMPONENT ||--o{ FINDING : has
+    TENANT ||--o{ CAMPAIGN : runs
+    CAMPAIGN |o--o{ FINDING : groups
+    APP_USER |o--o{ FINDING : "assigned to"
+    FINDING ||--o{ FINDING_ACTIVITY : timeline
+    TENANT ||--o{ WEBHOOK : configures
+    TENANT ||--o{ AUDIT_EVENT : records
+    APP_USER ||--o{ SAVED_VIEW : saves
     FINDING }o..o| THREAT_INTEL : "CVE → KEV/EPSS"
 ```
 
-| Entitet | Uloga | Važna polja |
+| Entity | Role | Key fields |
 | :--- | :--- | :--- |
-| **Tenant** | Organizacija, granica izolacije | `slug`, SLA dani po severity-ju |
-| **AppUser / Membership** | Korisnik i njegova uloga u svakoj organizaciji | `role`: `ADMIN` / `ANALYST` / `VIEWER` |
-| **System** | Proizvod / aplikacija | `businessCriticality`, `owner`, `teamId` |
-| **Component** | Repo ili upload unutar sistema | `componentType` (`APPLICATION`, `DATABASE`, `DATA_PIPELINE`), `languageStack`, `detectedStack`, `sourceType` (`GITHUB`/`ARCHIVE`), `scanCadence` |
-| **Scan** | Jedno izvršavanje skenera | `status` (`QUEUED`→`RUNNING`→`COMPLETED`/`FAILED`), brojevi novih/otvorenih/rešenih, sažetak po skeneru |
-| **Finding** | Normalizovan, deduplikovan nalaz | `fingerprint`, `scanner`, `category`, `severity`, `status`, `workflow`, `priority`, `kev`, `epss`, `dueDate`, `assigneeId`, `campaignId` … |
-| **FindingActivity** | Komentari i događaji na nalazu | `kind`: `COMMENT` / `EVENT` |
-| **Team, Campaign, SavedView, Webhook** | Remediation organizacija | videti [§11](#11-remediation-funkcionalnosti) |
-| **ThreatIntel** | Globalni keš po CVE-u (nije tenant podatak) | `kev`, `kevAdded`, `epss`, `percentile` |
-| **AuditEvent** | Ko je šta uradio i kada | `action`, `actorEmail`, `details` |
+| **Tenant** | Organization; the isolation boundary | `slug`, SLA days per severity |
+| **AppUser / Membership** | A user and their role in each organization | `role`: `ADMIN` / `ANALYST` / `VIEWER` |
+| **System** | A product / application | `businessCriticality`, `owner`, `teamId` |
+| **Component** | A repo or upload inside a system | `componentType` (`APPLICATION`, `DATABASE`, `DATA_PIPELINE`), `languageStack`, `detectedStack`, `sourceType` (`GITHUB`/`ARCHIVE`), `scanCadence` |
+| **Scan** | One scanner run | `status` (`QUEUED`→`RUNNING`→`COMPLETED`/`FAILED`), new/still-open/resolved counts, per-scanner summary |
+| **Finding** | A normalized, deduplicated finding | `fingerprint`, `scanner`, `category`, `severity`, `status`, `workflow`, `priority`, `kev`, `epss`, `dueDate`, `assigneeId`, `campaignId` … |
+| **FindingActivity** | Comments and events on a finding | `kind`: `COMMENT` / `EVENT` |
+| **Team, Campaign, SavedView, Webhook** | Remediation organization | see [§11](#11-remediation-features) |
+| **ThreatIntel** | Global per-CVE cache (not tenant data) | `kev`, `kevAdded`, `epss`, `percentile` |
+| **AuditEvent** | Who did what, and when | `action`, `actorEmail`, `details` |
 
 ---
 
-## 5. Multi-tenant izolacija i bezbednost
+## 5. Multi-tenant isolation and security
 
-### Autentikacija
+### Authentication
 
 ```mermaid
 sequenceDiagram
@@ -151,247 +151,247 @@ sequenceDiagram
     participant D as PostgreSQL
     B->>A: POST /api/auth/login {email, password}
     A->>D: user + memberships
-    A->>A: BCrypt(11) provera (uvek se izvršava, i za nepostojeći email)
-    A-->>B: JWT (HS256, 8h) + lista organizacija
-    Note over B: više organizacija → ekran za izbor
+    A->>A: BCrypt(11) check (always runs, even for unknown emails)
+    A-->>B: JWT (HS256, 8h) + list of organizations
+    Note over B: several organizations → picker screen
     B->>A: POST /api/auth/switch-tenant {tenantId}
-    A->>D: da li je član te organizacije?
-    A-->>B: novi JWT sa tid=tenantId, role=…
+    A->>D: is the user a member of that organization?
+    A-->>B: new JWT with tid=tenantId, role=…
 ```
 
-- **JWT claim-ovi:** `sub` (userId), `email`, `name`, **`tid` (tenant)**, **`role`**. Potpisuje ih server tajnom `JWT_SECRET` (≥ 32 bajta).
-- **Tenant uvek dolazi iz potpisanog tokena**, nikad iz tela zahteva ili header-a. Svaki repozitorijum ima samo metode sa `tenantId` (`findByIdAndTenantId` …), pa je nemoguće "zaboraviti" filter.
-- Resurs iz tuđe organizacije vraća **404** (ne 403), da se ne otkrije njegovo postojanje.
-- **Brute-force zaštita:** 8 neuspelih prijava po email-u u 10 minuta daje `429`.
-- **Registracija** kreira novu organizaciju, a registrovani korisnik postaje njen `ADMIN`.
+- **JWT claims:** `sub` (userId), `email`, `name`, **`tid` (tenant)**, **`role`**. They are signed by the server with `JWT_SECRET` (≥ 32 bytes).
+- **The tenant always comes from the signed token**, never from a request body or header. Every repository exposes only `tenantId`-scoped finders (`findByIdAndTenantId` …), so the filter cannot be forgotten.
+- A resource from another organization returns **404** (not 403), so its existence is not revealed.
+- **Brute-force protection:** 8 failed logins per email within 10 minutes returns `429`.
+- **Registration** creates a new organization, and the registering user becomes its `ADMIN`.
 
-### Uloge
+### Roles
 
-| Akcija | VIEWER | ANALYST | ADMIN |
+| Action | VIEWER | ANALYST | ADMIN |
 | :--- | :---: | :---: | :---: |
-| Čitanje dashboarda, nalaza, izveštaja | ✅ | ✅ | ✅ |
-| Dodavanje komponenti, skeniranje, upload | ❌ | ✅ | ✅ |
-| Owner / workflow / kampanja / komentar / false positive | ❌ | ✅ | ✅ |
-| **Prihvatanje rizika**, promena SLA roka | ❌ | ❌ | ✅ |
-| Timovi, webhooks, članovi, SLA politika | ❌ | ❌ | ✅ |
-| Brisanje sistema, komponenti, organizacije | ❌ | ❌ | ✅ |
+| Read dashboard, findings, reports | ✅ | ✅ | ✅ |
+| Add components, scan, upload | ❌ | ✅ | ✅ |
+| Owner / workflow / campaign / comment / false positive | ❌ | ✅ | ✅ |
+| **Accept risk**, change SLA deadline | ❌ | ❌ | ✅ |
+| Teams, webhooks, members, SLA policy | ❌ | ❌ | ✅ |
+| Delete systems, components, the organization | ❌ | ❌ | ✅ |
 
-### Odbrana od napada
+### Threat mitigations
 
-| Pretnja | Zaštita |
+| Threat | Mitigation |
 | :--- | :--- |
-| SSRF preko git clone | Samo `https://github.com\|gitlab.com\|bitbucket.org/owner/repo`; `protocol.file.allow=never`, `core.symlinks=false`, `GIT_TERMINAL_PROMPT=0`, `--` pre URL-a |
-| SSRF preko webhook-a | Samo HTTPS; DNS se razrešava i odbijaju se loopback, privatni, link-local (169.254.x), CGNAT, ULA i multicast; provera i pri čuvanju i pri slanju (DNS rebinding); redirect-i isključeni |
-| Zip-slip / zip-bomb | Normalizacija putanje mora ostati u radnom folderu; limit 500 MB raspakovano i 50 000 fajlova |
-| Command injection | Skeneri se pokreću preko `ProcessBuilder` liste argumenata, **bez shell-a**, sa timeout-om |
-| CSV formula injection | Ćelije koje počinju sa `= + - @` dobijaju prefiks `'` |
-| XSS u PDF-u | Sav tekst se escape-uje pre ubacivanja u XHTML |
-| Curenje grešaka | RFC 9457 `ProblemDetail` bez stack trace-a |
-| Transport | HSTS, TLS na Caddy-ju; Supabase `sslmode=require`; CORS dozvoljava samo Vercel domen |
+| SSRF via git clone | Only `https://github.com\|gitlab.com\|bitbucket.org/owner/repo`; `protocol.file.allow=never`, `core.symlinks=false`, `GIT_TERMINAL_PROMPT=0`, `--` before the URL |
+| SSRF via webhooks | HTTPS only; the host is resolved and loopback, private, link-local (169.254.x), CGNAT, ULA and multicast addresses are rejected; checked on save and again on delivery (DNS rebinding); redirects disabled |
+| Zip-slip / zip-bomb | The normalized path must stay inside the work dir; limits of 500 MB unpacked and 50,000 files |
+| Command injection | Scanners run through a `ProcessBuilder` argument list, **no shell**, with a timeout |
+| CSV formula injection | Cells starting with `= + - @` get a `'` prefix |
+| XSS in PDFs | All text is escaped before it goes into the XHTML |
+| Error leakage | RFC 9457 `ProblemDetail` without stack traces |
+| Transport | HSTS and TLS on Caddy; Supabase `sslmode=require`; CORS allows only the Vercel domain |
 
 ---
 
-## 6. Skeniranje: od linka do nalaza
+## 6. Scanning: from link to findings
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant UI as Konzola
+    participant UI as Console
     participant API as ComponentController / ScanController
     participant S as ScanService
-    participant W as Worker (virtuelni thread)
-    participant T as Skeneri
+    participant W as Worker (virtual thread)
+    participant T as Scanners
     participant R as RemediationService
-    UI->>API: dodaj komponentu (GitHub link) ili upload foldera/.zip
-    API->>S: trigger() posle commit-a transakcije
+    UI->>API: add component (GitHub link) or upload folder/.zip
+    API->>S: trigger() after the transaction commits
     S-->>UI: 202 Accepted {scanId}
-    S->>W: submit (semafor: max N istovremeno)
-    W->>W: /tmp/scans/{tenant}/{scan}: git clone --depth 1 ili raspakivanje
-    W->>W: detekcija stack-a (pom.xml, package.json, *.sql, dbt, Airflow…)
-    loop za svaki od 5 skenera
-        W->>T: CLI → JSON izveštaj
-        T-->>W: normalizovani RawFinding-i
+    S->>W: submit (semaphore: max N concurrent)
+    W->>W: /tmp/scans/{tenant}/{scan}: git clone --depth 1 or unzip
+    W->>W: stack detection (pom.xml, package.json, *.sql, dbt, Airflow…)
+    loop for each of the 5 scanners
+        W->>T: CLI → JSON report
+        T-->>W: normalized RawFindings
     end
-    W->>W: FindingReconciler: dedup + SLA rok
-    W->>W: finally: brisanje radnog foldera
+    W->>W: FindingReconciler: dedup + SLA deadline
+    W->>W: finally: delete the work dir
     W->>R: afterScan()
-    R->>R: KEV/EPSS obogaćivanje → prioriteti → webhook-ovi
-    UI->>API: polling statusa (4 s dok skenira)
+    R->>R: KEV/EPSS enrichment → priorities → webhooks
+    UI->>API: status polling (every 4 s while scanning)
 ```
 
-**Izvori koda:**
+**Code sources:**
 
-| Izvor | Kako | Napomena |
+| Source | How | Note |
 | :--- | :--- | :--- |
-| **GitHub link** | `POST /api/systems/{id}/components` → scan kreće automatski | Samo javni repo (privatan vraća jasnu poruku) |
-| **Upload foldera** | Browser bira folder (`webkitdirectory`), šalje fajlove + relativne putanje; server ih pakuje u zip | `node_modules/`, `.git/`, `target/`, `dist/`, `.venv/`… se preskaču |
-| **Upload .zip** | `POST /api/components/{id}/upload` | do 100 MB |
-| **Ručni re-scan** | `POST /api/components/{id}/scans` | `202` + `scanId`; drugi scan iste komponente dok prvi traje → `409` |
-| **Zakazani scan** | `scanCadence = DAILY / WEEKLY` | pozadinski posao, videti [§13](#13-pozadinski-poslovi) |
+| **GitHub link** | `POST /api/systems/{id}/components` → the scan starts automatically | Public repos only (a private repo returns a clear message) |
+| **Folder upload** | The browser picks a folder (`webkitdirectory`) and sends the files with their relative paths; the server packs them into a zip | `node_modules/`, `.git/`, `target/`, `dist/`, `.venv/`… are skipped |
+| **.zip upload** | `POST /api/components/{id}/upload` | up to 100 MB |
+| **Manual re-scan** | `POST /api/components/{id}/scans` | `202` + `scanId`; a second scan of the same component while one is running → `409` |
+| **Scheduled scan** | `scanCadence = DAILY / WEEKLY` | background job, see [§13](#13-background-jobs) |
 
-Ako neki skener padne ili nije instaliran, scan se završava sa ostalima, a greška ide u `errorMessage`. Scan je `FAILED` samo ako nijedan skener nije uspeo ili kloniranje nije uspelo. Restart platforme prekinute skenove označava kao `FAILED`, da ne vise zauvek.
+If a scanner fails or isn't installed, the scan finishes with the others and the error goes into `errorMessage`. A scan is `FAILED` only if no scanner succeeded or cloning failed. A platform restart marks interrupted scans as `FAILED`, so they never spin forever.
 
 ---
 
-## 7. Besplatni skeneri
+## 7. Free scanners
 
-Svi alati su open-source, ugrađeni u isti Docker image kao Spring Boot i rade za `amd64` i `arm64`.
+All tools are open source, bundled into the same Docker image as Spring Boot, and work on both `amd64` and `arm64`.
 
-| Tip provere | Komercijalni ekvivalent | Sfera koristi | `category` |
+| Check | Commercial equivalent | Sfera uses | `category` |
 | :--- | :--- | :--- | :--- |
-| **SCA:** CVE u zavisnostima (Maven, npm, pip, Go) | Black Duck | **Trivy** `fs` + **Grype** `dir:` | `SCA` |
-| **Container & base image** | Prisma Cloud / Twistlock | Trivy misconfig na Dockerfile-u + `trivy image` na svakom `FROM` image-u (do 3) | `CONTAINER` |
+| **SCA:** CVEs in dependencies (Maven, npm, pip, Go) | Black Duck | **Trivy** `fs` + **Grype** `dir:` | `SCA` |
+| **Container & base image** | Prisma Cloud / Twistlock | Trivy misconfig on Dockerfiles + `trivy image` on every `FROM` image (up to 3) | `CONTAINER` |
 | **IaC:** Terraform, Kubernetes, Helm | Prisma Cloud | Trivy misconfig | `IAC` |
-| **SAST** | Coverity / Sonar | **Semgrep OSS** `p/default` + **Sfera pravila** | `SAST` |
-| **Tajne** | GitHub Advanced Security | **Gitleaks** + **TruffleHog** (verifikovana živa tajna → CRITICAL) | `SECRET` |
+| **SAST** | Coverity / Sonar | **Semgrep OSS** `p/default` + **Sfera rules** | `SAST` |
+| **Secrets** | GitHub Advanced Security | **Gitleaks** + **TruffleHog** (verified live secret → CRITICAL) | `SECRET` |
 
-**Sfera SQL / Data Engineering pravila** (`backend/src/main/resources/semgrep/sfera-rules.yml`):
+**Sfera SQL / data-engineering rules** (`backend/src/main/resources/semgrep/sfera-rules.yml`):
 
-| Pravilo | Šta hvata | Severity |
+| Rule | What it catches | Severity |
 | :--- | :--- | :--- |
 | `sfera.sql.grant-all-to-public` | `GRANT ALL … TO PUBLIC` | CRITICAL |
-| `sfera.sql.password-in-ddl` | `CREATE USER … PASSWORD '…'` u migraciji | HIGH |
-| `sfera.sql.superuser-role` | aplikativna rola sa `SUPERUSER` | HIGH |
-| `sfera.sql.row-level-security-disabled` | isključen RLS (curenje između tenanata) | HIGH |
+| `sfera.sql.password-in-ddl` | `CREATE USER … PASSWORD '…'` in a migration | HIGH |
+| `sfera.sql.superuser-role` | an application role with `SUPERUSER` | HIGH |
+| `sfera.sql.row-level-security-disabled` | RLS disabled (cross-tenant data leak) | HIGH |
 | `sfera.data.ssl-disabled-connection` | `sslmode=disable`, `useSSL=false` | MEDIUM |
-| `sfera.data.credentials-in-connection-string` | `postgres://user:pass@…` u kodu/konfiguraciji | HIGH |
-| `sfera.data.dbt-hardcoded-password` | lozinka u `profiles.yml` bez `env_var()` | HIGH |
-| `sfera.python.sql-string-format` | SQL preko f-string/`%`/`+` u ETL kodu | HIGH |
+| `sfera.data.credentials-in-connection-string` | `postgres://user:pass@…` in code/config | HIGH |
+| `sfera.data.dbt-hardcoded-password` | a password in `profiles.yml` without `env_var()` | HIGH |
+| `sfera.python.sql-string-format` | SQL built with f-strings/`%`/`+` in ETL code | HIGH |
 
-**Svesno izostavljeno:**
-- SonarQube Community, jer traži poseban server i bazu, a Semgrep pokriva SAST.
-- OWASP Dependency-Check, jer je spor, troši ~2 GB NVD baze i traži API ključ, a Trivy i Grype pokrivaju SCA.
+**Deliberately left out:**
+- SonarQube Community, because it needs its own server and database, and Semgrep covers SAST.
+- OWASP Dependency-Check, because it is slow, needs a ~2 GB NVD database and an API key, and Trivy and Grype cover SCA.
 
 ---
 
-## 8. Deduplikacija i životni ciklus nalaza
+## 8. Deduplication and finding lifecycle
 
-**Fingerprint** (jedinstven po komponenti):
+**Fingerprint** (unique per component):
 
 ```
-SHA256(component_id | scanner | rule_id_ili_CVE | file_path | package_name)
+SHA256(component_id | scanner | rule_id_or_CVE | file_path | package_name)
 ```
 
-Linija koda namerno nije u fingerprint-u, jer se pomera sa svakim commit-om.
+The line number is deliberately not part of the fingerprint, because it moves with every commit.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> OPEN: nov fingerprint<br/>first_seen = now, due = now + SLA
-    OPEN --> OPEN: viđen ponovo<br/>samo last_seen se menja
-    OPEN --> RESOLVED: nema ga u novom skenu<br/>(samo ako je taj skener radio)
-    OPEN --> ACCEPTED_RISK: admin prihvata rizik<br/>(razlog + datum isteka)
-    OPEN --> FALSE_POSITIVE: analyst/admin<br/>(razlog)
-    ACCEPTED_RISK --> OPEN: istekao rok ili opozvano
-    ACCEPTED_RISK --> RESOLVED: kod je popravljen
-    FALSE_POSITIVE --> OPEN: opozvano
-    FALSE_POSITIVE --> FALSE_POSITIVE: viđen ponovo (ostaje potisnut)
-    RESOLVED --> OPEN: regresija<br/>novi first_seen, novi SLA, workflow = TRIAGE
+    [*] --> OPEN: new fingerprint<br/>first_seen = now, due = now + SLA
+    OPEN --> OPEN: seen again<br/>only last_seen changes
+    OPEN --> RESOLVED: missing from a new scan<br/>(only if that scanner ran)
+    OPEN --> ACCEPTED_RISK: admin accepts the risk<br/>(reason + expiry date)
+    OPEN --> FALSE_POSITIVE: analyst/admin<br/>(reason)
+    ACCEPTED_RISK --> OPEN: expired or revoked
+    ACCEPTED_RISK --> RESOLVED: code was fixed
+    FALSE_POSITIVE --> OPEN: revoked
+    FALSE_POSITIVE --> FALSE_POSITIVE: seen again (stays suppressed)
+    RESOLVED --> OPEN: regression<br/>new first_seen, new SLA, workflow = TRIAGE
 ```
 
-Pravila (`FindingReconciler`, čista logika bez baze, pokrivena testovima):
+Rules (`FindingReconciler`: pure logic without a database, covered by tests):
 
-1. **Postojeći otvoren nalaz** se pomera samo u `last_seen_at`; `first_seen_at` i `due_date` se **ne** resetuju.
-2. **Nov nalaz** dobija `first_seen_at = now` i `due_date` iz SLA politike tenanta.
-3. **Otvoren nalaz koji nedostaje** u novom skenu prelazi u `RESOLVED`, ali **samo ako je njegov skener uspešno radio**. Pad Semgrep-a ne zatvara Semgrep nalaze.
-4. **Rešen nalaz koji se vrati** je regresija: ponovo se otvara sa novim SLA satom.
-5. Duplikati unutar istog izveštaja (isto pravilo, isti fajl) spajaju se u jedan nalaz.
+1. **An existing open finding** only moves `last_seen_at`; `first_seen_at` and `due_date` are **not** reset.
+2. **A new finding** gets `first_seen_at = now` and a `due_date` from the tenant's SLA policy.
+3. **An open finding missing** from a new scan becomes `RESOLVED`, but **only if its scanner ran successfully**. A Semgrep crash never closes Semgrep findings.
+4. **A resolved finding that comes back** is a regression: it reopens with a fresh SLA clock.
+5. Duplicates inside one report (same rule, same file) collapse into a single finding.
 
-Real-life provera: drugi scan istog repoa dao je **0 novih, 3006 i dalje otvorenih, 0 rešenih**.
+Real-world check: a second scan of the same repo produced **0 new, 3,006 still open, 0 resolved**.
 
 ---
 
-## 9. SLA politika
+## 9. SLA policy
 
-| Severity | Podrazumevani rok od `first_seen_at` |
+| Severity | Default deadline from `first_seen_at` |
 | :--- | :--- |
-| CRITICAL | 30 dana |
-| HIGH | 60 dana |
-| MEDIUM | 90 dana |
-| LOW | 120 dana |
+| CRITICAL | 30 days |
+| HIGH | 60 days |
+| MEDIUM | 90 days |
+| LOW | 120 days |
 
-- Admin menja rokove po organizaciji (`PUT /api/tenant/sla`). Niži severity ne sme imati kraći rok od višeg. Promena važi za **nove** nalaze, jer je postojećima sat već krenuo.
-- **SLA status** otvorenog nalaza:
+- An admin changes the windows per organization (`PUT /api/tenant/sla`). A lower severity may not have a shorter window than a higher one. Changes apply to **new** findings, because the clock has already started for existing ones.
+- **SLA status** of an open finding:
   - `BREACHED`: `now > due_date`
-  - `AT_RISK`: rok ističe za ≤ 7 dana
-  - `ON_TRACK`: inače
-- **Izuzeci** (`ACCEPTED_RISK`, `FALSE_POSITIVE`) ne broje se u SLA.
-- **Promena roka** pojedinačnog nalaza: samo admin, uz obavezan razlog, najviše 2 godine od otkrivanja; upisuje se u audit.
-- **SLA compliance %** na dashboardu: nalazi rešeni u roku (90 dana) / (rešeni + trenutno probijeni).
+  - `AT_RISK`: due within ≤ 7 days
+  - `ON_TRACK`: otherwise
+- **Exceptions** (`ACCEPTED_RISK`, `FALSE_POSITIVE`) do not count against the SLA.
+- **Changing a single finding's deadline:** admin only, with a mandatory reason, at most 2 years after first detection; recorded in the audit trail.
+- **SLA compliance %** on the dashboard: findings resolved within SLA (last 90 days) / (resolved + currently breached).
 
 ---
 
-## 10. Prioritizacija po riziku i threat intelligence
+## 10. Risk-based prioritization and threat intelligence
 
-Severity sam po sebi ne govori koliko je nešto hitno. Sfera računa **risk score 0–100** (`PriorityEngine`):
+Severity alone doesn't say how urgent something is. Sfera computes a **risk score of 0–100** (`PriorityEngine`):
 
-| Faktor | Doprinos |
+| Factor | Contribution |
 | :--- | :--- |
 | Severity | CRITICAL 55 · HIGH 38 · MEDIUM 20 · LOW 8 |
-| **CISA KEV** (aktivno se eksploatiše) | +25 |
-| **FIRST EPSS** (verovatnoća eksploatacije u 30 dana) | + EPSS × 20 |
-| Poslovna kritičnost sistema | CRITICAL +10 · HIGH +6 · MEDIUM +2 |
-| Tajna | verifikovana živa +15 · ostale +5 |
-| SLA stanje | BREACHED +8 · AT_RISK +4 |
+| **CISA KEV** (actively exploited) | +25 |
+| **FIRST EPSS** (probability of exploitation within 30 days) | + EPSS × 20 |
+| Business criticality of the system | CRITICAL +10 · HIGH +6 · MEDIUM +2 |
+| Secret | verified live +15 · others +5 |
+| SLA state | BREACHED +8 · AT_RISK +4 |
 
-**Prioritet:** `P1 ≥ 75` · `P2 ≥ 55` · `P3 ≥ 30` · `P4` inače. Zbog toga, na primer, **HIGH sa KEV-om pobeđuje običan CRITICAL**.
+**Priority:** `P1 ≥ 75` · `P2 ≥ 55` · `P3 ≥ 30` · `P4` otherwise. This is why, for example, **a HIGH with KEV outranks an ordinary CRITICAL**.
 
 **Threat intel** (`ThreatIntelService`):
-- **KEV:** ceo CISA katalog se preuzima i drži u memoriji 12 h.
-- **EPSS:** FIRST API, u grupama od 80 CVE-ova; rezultat se kešira po CVE-u u tabeli `threat_intel` 24 h.
-- Obogaćuju se samo nalazi čiji je `rule_id` oblika `CVE-YYYY-NNNN`.
-- Pokreće se posle svakog skena i jednom dnevno. Ako feed nije dostupan, platforma radi dalje sa poslednjim kešom.
+- **KEV:** the full CISA catalog is downloaded and kept in memory for 12 h.
+- **EPSS:** the FIRST API, queried in batches of 80 CVEs; results are cached per CVE in the `threat_intel` table for 24 h.
+- Only findings whose `rule_id` looks like `CVE-YYYY-NNNN` are enriched.
+- Runs after every scan and once a day. If a feed is unavailable, the platform keeps working with the last cache.
 
-Prioritet se ponovo računa posle skena, posle svake promene nalaza ili kritičnosti sistema, i dnevno (jer SLA stanje zavisi od vremena).
+Priorities are recomputed after scans, after any change to a finding or to a system's criticality, and daily (because SLA state depends on time).
 
 ---
 
-## 11. Remediation funkcionalnosti
+## 11. Remediation features
 
-Sve operacije su tenant-izolovane, proveravaju ulogu i upisuju se u audit trail.
+Every operation is tenant-isolated, role-checked and written to the audit trail.
 
-| # | Funkcionalnost | Operacije | Opis |
+| # | Feature | Operations | Description |
 | :-: | :--- | :--- | :--- |
-| R1 | **Prioritet P1–P4** | čitanje, sortiranje, filter | [§10](#10-prioritizacija-po-riziku-i-threat-intelligence); lista nalaza je podrazumevano sortirana po prioritetu |
-| R2 | **Threat intelligence** | automatski | CISA KEV 🔥 i EPSS na svakom CVE nalazu |
-| R3 | **Dodela** | update, bulk | Vlasnik (član organizacije) i tim; filteri "My work" i "Unassigned" |
-| R4 | **Workflow** | update, bulk | `TRIAGE → CONFIRMED → IN_PROGRESS → READY_FOR_RETEST`; re-scan potvrđuje popravku |
-| R5 | **Prihvatanje rizika** | create, revoke, bulk | Samo admin, obavezan razlog, ističe za ≤ 365 dana; automatski se ponovo otvara |
-| R6 | **False positive** | create, revoke, bulk | Obavezan razlog; ostaje potisnut u svim budućim skenovima |
-| R7 | **Promena SLA roka** | update | Samo admin, razlog, audit |
-| R8 | **Komentari i timeline** | create, read, delete | Svaka promena je događaj; komentar briše autor ili admin |
-| R9 | **Bulk akcije** | do 500 nalaza | assign, workflow, kampanja, prihvatanje rizika, false positive, reopen |
-| R10 | **Kampanje** | CRUD | Cilj, vlasnik, ciljni datum, status; napredak = (rešeni + izuzeci) / ukupno; oznaka "Overdue" |
-| R11 | **Timovi** | CRUD | Tim je vlasnik sistema; prikazuju se opterećenje i probijeni SLA po timu |
-| R12 | **Sačuvani pogledi** | CRUD | Privatne kombinacije filtera po korisniku (max 50) |
-| R13 | **Webhook notifikacije** | CRUD + test | [§12](#12-notifikacije-webhooks) |
-| R14 | **Zakazani skenovi** | update | Po komponenti: ručno, dnevno, nedeljno |
-| R15 | **CSV izvoz** | čitanje | Trenutni filter, ≤ 50 000 redova, zaštita od formula injection-a |
-| R16 | **Danger zone** | delete | Admin kuca slug organizacije da je trajno obriše; korisnički nalozi ostaju |
+| R1 | **P1–P4 priority** | read, sort, filter | [§10](#10-risk-based-prioritization-and-threat-intelligence); the findings list is sorted by priority by default |
+| R2 | **Threat intelligence** | automatic | CISA KEV 🔥 and EPSS on every CVE finding |
+| R3 | **Assignment** | update, bulk | Owner (an organization member) and team; "My work" and "Unassigned" filters |
+| R4 | **Workflow** | update, bulk | `TRIAGE → CONFIRMED → IN_PROGRESS → READY_FOR_RETEST`; a re-scan confirms the fix |
+| R5 | **Risk acceptance** | create, revoke, bulk | Admin only, mandatory reason, expires within ≤ 365 days; reopens automatically |
+| R6 | **False positive** | create, revoke, bulk | Mandatory reason; stays suppressed in all future scans |
+| R7 | **SLA deadline change** | update | Admin only, reason, audited |
+| R8 | **Comments & timeline** | create, read, delete | Every change is logged as an event; a comment can be deleted by its author or an admin |
+| R9 | **Bulk actions** | up to 500 findings | assign, workflow, campaign, accept risk, false positive, reopen |
+| R10 | **Campaigns** | CRUD | Goal, owner, target date, status; progress = (fixed + exceptions) / total; "Overdue" flag |
+| R11 | **Teams** | CRUD | A team owns systems; shows workload and SLA breaches per team |
+| R12 | **Saved views** | CRUD | Private filter combinations per user (max 50) |
+| R13 | **Webhook notifications** | CRUD + test | [§12](#12-notifications-webhooks) |
+| R14 | **Scheduled scans** | update | Per component: manual, daily, weekly |
+| R15 | **CSV export** | read | Current filter, ≤ 50,000 rows, formula-injection safe |
+| R16 | **Danger zone** | delete | An admin types the organization slug to delete it permanently; user accounts are kept |
 
-### Primer toka popravke
+### Example remediation flow
 
 ```mermaid
 flowchart LR
-    A["Scan nalazi<br/>CVE-2021-44228"] --> B["KEV + EPSS 0.99<br/>→ P1, rok 30 dana"]
-    B --> C["Webhook u Slack:<br/>nov kritičan nalaz"]
-    C --> D["Analitičar: owner = Luka,<br/>kampanja 'Q1 clean-up',<br/>workflow CONFIRMED"]
-    D --> E["Dev podiže log4j na 2.17.1<br/>workflow READY_FOR_RETEST"]
-    E --> F["Re-scan: nalaza više nema<br/>→ RESOLVED"]
-    F --> G["Kampanja napreduje,<br/>MTTR i SLA % na dashboardu"]
+    A["Scan finds<br/>CVE-2021-44228"] --> B["KEV + EPSS 0.99<br/>→ P1, 30-day deadline"]
+    B --> C["Slack webhook:<br/>new critical finding"]
+    C --> D["Analyst: owner = Luka,<br/>campaign 'Q1 clean-up',<br/>workflow CONFIRMED"]
+    D --> E["Dev upgrades log4j to 2.17.1<br/>workflow READY_FOR_RETEST"]
+    E --> F["Re-scan: finding is gone<br/>→ RESOLVED"]
+    F --> G["Campaign progresses,<br/>MTTR and SLA % on the dashboard"]
 ```
 
 ---
 
-## 12. Notifikacije (webhooks)
+## 12. Notifications (webhooks)
 
-| Događaj | Kada se šalje |
+| Event | When it fires |
 | :--- | :--- |
-| `FINDING_CRITICAL` | Scan je pronašao nove CRITICAL ili KEV nalaze |
-| `SLA_BREACHED` | Rok je prošao (jednom po nalazu; zbirno po organizaciji) |
-| `RISK_ACCEPTED` | Admin je prihvatio rizik |
-| `SCAN_COMPLETED` / `SCAN_FAILED` | Kraj skena |
+| `FINDING_CRITICAL` | A scan found new CRITICAL or KEV findings |
+| `SLA_BREACHED` | A deadline passed (once per finding; batched per organization) |
+| `RISK_ACCEPTED` | An admin accepted a risk |
+| `SCAN_COMPLETED` / `SCAN_FAILED` | A scan finished |
 
-**Format:**
+**Payload:**
 
 ```json
 {
@@ -403,139 +403,139 @@ flowchart LR
 }
 ```
 
-- Polje `text` čini payload kompatibilnim sa Slack/Teams incoming webhook-om.
-- Header `X-Sfera-Signature: sha256=<HMAC-SHA256(secret, body)>` omogućava primaocu da proveri izvor. Header `X-Sfera-Event` nosi tip događaja.
-- Signing secret (`whsec_…`) se prikazuje **samo jednom**, pri kreiranju.
-- Slanje je asinhrono, sa timeout-om od 8 s, i bez praćenja redirect-a. Poslednji status (`HTTP 200` / greška) vidi se u podešavanjima. Dugme **Test** šalje probni događaj.
+- The `text` field makes the payload compatible with Slack/Teams incoming webhooks.
+- The header `X-Sfera-Signature: sha256=<HMAC-SHA256(secret, body)>` lets the receiver verify the origin. `X-Sfera-Event` carries the event type.
+- The signing secret (`whsec_…`) is shown **only once**, on creation.
+- Delivery is asynchronous, with an 8 s timeout and no redirect following. The last status (`HTTP 200` / error) is visible in settings, and the **Test** button sends a sample event.
 
 ---
 
-## 13. Pozadinski poslovi
+## 13. Background jobs
 
-`@EnableScheduling` u `SferaApplication`. Svi poslovi su idempotentni (bezbedno ih je ponoviti).
+`@EnableScheduling` on `SferaApplication`. All jobs are idempotent (safe to re-run).
 
-| Posao | Interval | Šta radi |
+| Job | Interval | What it does |
 | :--- | :--- | :--- |
-| `expireRiskAcceptances` | 15 min | `ACCEPTED_RISK` sa isteklim rokom → `OPEN` + događaj u timeline-u |
-| `notifySlaBreaches` | 30 min | Novi probijeni rokovi → `SLA_BREACHED` webhook, `breach_notified = true` |
-| `runScheduledScans` | 10 min | Komponente sa `DAILY`/`WEEKLY` čiji je poslednji scan dovoljno star |
-| `refreshIntelAndPriorities` | 1 min posle starta, zatim 24 h | KEV/EPSS za sve tenante + ponovni izračun prioriteta |
-| `recoverInterruptedScans` | pri startu | `QUEUED`/`RUNNING` posle restarta → `FAILED` |
+| `expireRiskAcceptances` | 15 min | Expired `ACCEPTED_RISK` → `OPEN`, plus an event in the timeline |
+| `notifySlaBreaches` | 30 min | Newly breached deadlines → `SLA_BREACHED` webhook, `breach_notified = true` |
+| `runScheduledScans` | 10 min | `DAILY`/`WEEKLY` components whose last scan is old enough |
+| `refreshIntelAndPriorities` | 1 min after start, then every 24 h | KEV/EPSS for every tenant + priority recompute |
+| `recoverInterruptedScans` | on startup | `QUEUED`/`RUNNING` after a restart → `FAILED` |
 
 ---
 
-## 14. Izveštaji: dashboard, PDF, CSV, audit
+## 14. Reporting: dashboard, PDF, CSV, audit
 
 **Dashboard:**
-- KPI: otvoreni nalazi, SLA probijeni, SLA compliance %, MTTR.
-- Traka fokusa: P1, KEV, "dodeljeno meni", izuzeci.
-- Raspodela po severity-ju i trend za 30 dana (novi / rešeni / backlog).
-- SLA donut, raspodela po skeneru i po kategoriji.
-- Najrizičniji sistemi (risk score 0–100), poslednji skenovi i komponente kojima treba pažnja.
+- KPIs: open findings, SLA breached, SLA compliance %, MTTR.
+- Focus strip: P1, KEV, "assigned to me", exceptions.
+- Severity distribution and a 30-day trend (new / resolved / backlog).
+- SLA donut, distribution by scanner and by category.
+- Riskiest systems (risk score 0–100), recent scans and components that need attention.
 
 **PDF (OpenHTMLToPDF):**
-- Brendiran logom Sfera (ugrađen kao data URI).
-- Postoji izveštaj po **sistemu** i po **skenu**, sa KPI-jevima, SLA politikom, komponentama, otvorenim nalazima po prioritetu (do 250) i poslednjim skenovima.
+- Branded with the Sfera logo (embedded as a data URI).
+- Available per **system** and per **scan**, with KPIs, SLA policy, components, open findings by priority (up to 250) and recent scans.
 
-**CSV:** izvoz trenutnog filtera nalaza, sa svim poljima prioriteta, KEV/EPSS, workflow-a i vlasnika.
+**CSV:** export of the current findings filter, including priority, KEV/EPSS, workflow and owner fields.
 
-**Audit trail:** login, kreiranje organizacije, sistemi i komponente, upload, skenovi, SLA politika, članovi, timovi, kampanje, webhook-ovi, izuzeci, promene roka, bulk akcije i izvozi.
+**Audit trail:** login, organization creation, systems and components, uploads, scans, SLA policy, members, teams, campaigns, webhooks, exceptions, deadline changes, bulk actions and exports.
 
 ---
 
-## 15. Frontend konzola
+## 15. Frontend console
 
-| Stranica | Šta se radi |
+| Page | What you do there |
 | :--- | :--- |
-| **Login** | Animirani orbitalni amblem sa logom Sfera; prijava, nova organizacija, izbor organizacije, demo nalozi |
-| **Dashboard** | Pregled stanja, linkovi direktno u filtrirane nalaze |
-| **Systems / System detail** | CRUD sistema (tim, kritičnost); komponente; dodavanje preko GitHub linka, foldera ili `.zip`; ručni scan; PDF |
-| **Findings** | TanStack tabela sa filterima (prioritet, KEV, vlasnik, severity, SLA, workflow, skener, kategorija, tip, sistem, komponenta, kampanja, status), sortiranjem, paginacijom na serveru, bulk trakom, sačuvanim pogledima i CSV izvozom. Klik otvara panel nalaza sa svim akcijama i timeline-om. |
-| **Campaigns** | CRUD kampanja sa prstenom napretka |
-| **Scans** | Istorija skenova, status uživo, rezultat po skeneru, PDF po skenu |
-| **Settings** | Organizacija, SLA politika, članovi i uloge, timovi, webhook-ovi, audit trail, danger zone |
+| **Login** | Animated orbital emblem with the Sfera logo; sign in, new organization, organization picker, demo accounts |
+| **Dashboard** | Posture overview; links straight into filtered findings |
+| **Systems / System detail** | System CRUD (team, criticality); components; add via GitHub link, folder or `.zip`; manual scan; PDF |
+| **Findings** | TanStack table with filters (priority, KEV, owner, severity, SLA, workflow, scanner, category, type, system, component, campaign, status), server-side sorting and pagination, a bulk bar, saved views and CSV export. Clicking a row opens the finding panel with every action and the timeline. |
+| **Campaigns** | Campaign CRUD with progress rings |
+| **Scans** | Scan history, live status, per-scanner results, PDF per scan |
+| **Settings** | Organization, SLA policy, members and roles, teams, webhooks, audit trail, danger zone |
 
-**Tehnički detalji:**
-- Filteri su u URL-u, pa se link može podeliti i radi "nazad" u browseru.
-- Stranice se učitavaju lenjo (lazy loading).
-- Svetla tema je podrazumevana (svetlo siva pozadina, lime akcenat), a tamna je opciona.
-- Font je Montserrat.
-- Ikonice: favicon SVG/PNG, apple-touch ikona i PWA manifest.
+**Technical details:**
+- Filters live in the URL, so a link can be shared and the browser's back button works.
+- Pages are lazy-loaded.
+- The light theme is the default (light-grey background, lime accent); a dark theme is optional.
+- The font is Montserrat.
+- Icons: SVG/PNG favicon, apple-touch icon and a PWA manifest.
 
 ---
 
 ## 16. REST API
 
-Sve rute osim `/api/auth/login`, `/api/auth/register`, `/api/auth/demo-accounts` i `/actuator/health` traže `Authorization: Bearer <JWT>`.
+All routes except `/api/auth/login`, `/api/auth/register`, `/api/auth/demo-accounts` and `/actuator/health` require `Authorization: Bearer <JWT>`.
 
-| Oblast | Metoda i putanja | Uloga |
+| Area | Method and path | Role |
 | :--- | :--- | :--- |
 | Auth | `POST /api/auth/login` · `POST /api/auth/register` · `POST /api/auth/switch-tenant` · `GET /api/auth/me` | — |
-| Sistemi | `GET/POST /api/systems` · `GET/PUT/DELETE /api/systems/{id}` | čitanje / ANALYST / ADMIN za brisanje |
-| Komponente | `GET /api/components` · `GET/POST /api/systems/{id}/components` · `PUT/DELETE /api/components/{id}` · `POST /api/components/{id}/upload` | ANALYST |
-| Skenovi | `POST /api/components/{id}/scans` (**202**) · `GET /api/scans` · `GET /api/scans/{id}` | ANALYST |
-| Nalazi | `GET /api/findings` · `GET /api/findings/{id}` · `GET /api/findings/export.csv` · `PATCH /api/findings/{id}` | čitanje / ANALYST |
-| Izuzeci | `POST /api/findings/{id}/accept-risk` (ADMIN) · `POST …/false-positive` · `POST …/reopen` · `PUT …/due-date` (ADMIN) | |
+| Systems | `GET/POST /api/systems` · `GET/PUT/DELETE /api/systems/{id}` | read / ANALYST / ADMIN to delete |
+| Components | `GET /api/components` · `GET/POST /api/systems/{id}/components` · `PUT/DELETE /api/components/{id}` · `POST /api/components/{id}/upload` | ANALYST |
+| Scans | `POST /api/components/{id}/scans` (**202**) · `GET /api/scans` · `GET /api/scans/{id}` | ANALYST |
+| Findings | `GET /api/findings` · `GET /api/findings/{id}` · `GET /api/findings/export.csv` · `PATCH /api/findings/{id}` | read / ANALYST |
+| Exceptions | `POST /api/findings/{id}/accept-risk` (ADMIN) · `POST …/false-positive` · `POST …/reopen` · `PUT …/due-date` (ADMIN) | |
 | Timeline | `GET /api/findings/{id}/activity` · `POST …/comments` · `DELETE …/comments/{cid}` | |
-| Bulk | `POST /api/findings/bulk` | ANALYST (ADMIN za prihvatanje rizika) |
-| Kampanje | `GET/POST /api/campaigns` · `GET/PUT/DELETE /api/campaigns/{id}` | ANALYST / ADMIN za brisanje |
-| Timovi | `GET/POST /api/teams` · `PUT/DELETE /api/teams/{id}` | ADMIN za izmene |
-| Pogledi | `GET/POST /api/views` · `PUT/DELETE /api/views/{id}` | vlasnik pogleda |
+| Bulk | `POST /api/findings/bulk` | ANALYST (ADMIN to accept risk) |
+| Campaigns | `GET/POST /api/campaigns` · `GET/PUT/DELETE /api/campaigns/{id}` | ANALYST / ADMIN to delete |
+| Teams | `GET/POST /api/teams` · `PUT/DELETE /api/teams/{id}` | ADMIN for changes |
+| Views | `GET/POST /api/views` · `PUT/DELETE /api/views/{id}` | view owner |
 | Webhooks | `GET/POST /api/webhooks` · `PUT/DELETE /api/webhooks/{id}` · `POST /api/webhooks/{id}/test` | ADMIN |
-| Organizacija | `GET/PUT/DELETE /api/tenant` · `PUT /api/tenant/sla` · `GET/POST /api/tenant/members` · `PATCH/DELETE /api/tenant/members/{id}` · `GET /api/tenant/audit` | ADMIN za izmene |
-| Izveštaji | `GET /api/reports/systems/{id}.pdf` · `GET /api/reports/scans/{id}.pdf` | čitanje |
-| Dashboard | `GET /api/dashboard` | čitanje |
+| Organization | `GET/PUT/DELETE /api/tenant` · `PUT /api/tenant/sla` · `GET/POST /api/tenant/members` · `PATCH/DELETE /api/tenant/members/{id}` · `GET /api/tenant/audit` | ADMIN for changes |
+| Reports | `GET /api/reports/systems/{id}.pdf` · `GET /api/reports/scans/{id}.pdf` | read |
+| Dashboard | `GET /api/dashboard` | read |
 
-**Filteri za `GET /api/findings`** (ponovljivi parametri su višestruki izbor):
+**Filters for `GET /api/findings`** (repeatable parameters are multi-select):
 - `severity`, `sla`, `scanner`, `category`, `priority`, `workflow`, `componentType`, `componentId`
 - `systemId`, `teamId`, `campaignId`, `scanId`
 - `kev=true`
 - `assignee=me|none|<userId>`
 - `status=OPEN|EXCEPTIONS|RESOLVED|ALL`
-- `q` (pretraga)
+- `q` (search)
 - `sort=priority|severity|dueDate|…`, `dir`, `page`, `size`
 
-Greške se vraćaju kao RFC 9457 `application/problem+json`.
+Errors are returned as RFC 9457 `application/problem+json`.
 
 ---
 
-## 17. Baza podataka
+## 17. Database
 
-Migracije su u Flyway-u (`backend/src/main/resources/db/migration`), a Hibernate radi samo `validate`.
+Migrations are managed by Flyway (`backend/src/main/resources/db/migration`); Hibernate only runs `validate`.
 
-| Migracija | Sadržaj |
+| Migration | Contents |
 | :--- | :--- |
 | `V1__init.sql` | tenants, app_users, memberships, systems, components, scans, findings, audit_events |
-| `V2__remediation_workflow.sql` | teams, campaigns, finding_activity, saved_views, webhooks, threat_intel; nove kolone na findings (workflow, assignee, team, campaign, kev, epss, priority, izuzeci, `breach_notified`), systems (`team_id`) i components (`scan_cadence`) |
+| `V2__remediation_workflow.sql` | teams, campaigns, finding_activity, saved_views, webhooks, threat_intel; new columns on findings (workflow, assignee, team, campaign, kev, epss, priority, exceptions, `breach_notified`), systems (`team_id`) and components (`scan_cadence`) |
 
-**Važni indeksi:**
+**Key indexes:**
 - `(tenant_id, status, severity)`, `(tenant_id, due_date)`, `(tenant_id, priority_score DESC)`
 - `(component_id, fingerprint)` UNIQUE
 - `assignee_id`, `campaign_id`
 
-Sve tenant tabele imaju `tenant_id` sa `ON DELETE CASCADE`, pa brisanje organizacije čisti sve njene podatke.
+Every tenant table has a `tenant_id` with `ON DELETE CASCADE`, so deleting an organization removes all of its data.
 
 ---
 
-## 18. Konfiguracija i operacije
+## 18. Configuration and operations
 
-**Backend (`deploy/.env` na VM-u):**
+**Backend (`deploy/.env` on the VM):**
 
-| Promenljiva | Primer / značenje |
+| Variable | Example / meaning |
 | :--- | :--- |
 | `SUPABASE_DB_URL` | `jdbc:postgresql://aws-0-eu-central-1.pooler.supabase.com:5432/postgres?sslmode=require` |
-| `SUPABASE_DB_USER` / `SUPABASE_DB_PASSWORD` | `postgres.<project-ref>` / tajna |
-| `JWT_SECRET` | ≥ 48 nasumičnih bajtova (`openssl rand -base64 48`) |
+| `SUPABASE_DB_USER` / `SUPABASE_DB_PASSWORD` | `postgres.<project-ref>` / secret |
+| `JWT_SECRET` | ≥ 48 random bytes (`openssl rand -base64 48`) |
 | `FRONTEND_ORIGINS` | `https://sfera-security.vercel.app` (CORS) |
 | `SCAN_MAX_CONCURRENT`, `SCAN_TIMEOUT_MINUTES` | 1, 15 |
-| `SFERA_SEED_DEMO` | `true` = demo organizacije na praznoj bazi (isključiti za produkciju) |
+| `SFERA_SEED_DEMO` | `true` = demo organizations on an empty database (turn off in production) |
 
 **Frontend:** `VITE_API_BASE_URL=https://sfera.138-2-169-195.sslip.io` (Vercel project env).
 
 **Redeploy:**
 
 ```bash
-# backend (sa lokalne mašine)
+# backend (from a local machine)
 git archive --format=tar HEAD backend deploy | gzip | ssh ubuntu@138.2.169.195 \
   'rm -rf ~/sfera/backend && tar xzf - -C ~/sfera && cd ~/sfera/deploy \
    && docker build -t sfera-backend:latest ../backend && docker compose up -d --no-build'
@@ -544,42 +544,42 @@ git archive --format=tar HEAD backend deploy | gzip | ssh ubuntu@138.2.169.195 \
 cd frontend && vercel deploy --prod
 ```
 
-**Nadzor:**
-- `/actuator/health` (liveness/readiness) koristi i Docker HEALTHCHECK.
-- Logovi: `docker logs sfera-api`.
-- Memorija: API ~300 MB u mirovanju, limit kontejnera 2.5 GB zbog skenera.
-- Prvi scan posle deploy-a traje duže (~5–9 min na 1 OCPU), jer Trivy i Grype preuzimaju bazu ranjivosti u `/data/cache`.
+**Monitoring:**
+- `/actuator/health` (liveness/readiness) is also used by the Docker HEALTHCHECK.
+- Logs: `docker logs sfera-api`.
+- Memory: the API idles at ~300 MB; the container limit is 2.5 GB because of the scanners.
+- The first scan after a deploy takes longer (~5–9 min on 1 OCPU) because Trivy and Grype download their vulnerability databases into `/data/cache`.
 
 ---
 
-## 19. Testiranje
+## 19. Testing
 
 ```bash
-cd backend && mvn test      # 23 testa
-cd frontend && npm run build  # TypeScript provera + produkcijski build
+cd backend && mvn test        # 23 tests
+cd frontend && npm run build  # TypeScript check + production build
 ```
 
-| Test | Pokriva |
+| Test | Covers |
 | :--- | :--- |
-| `FindingReconcilerTest` | Nov nalaz i SLA rok, čuvanje `first_seen`/`due_date`, rešavanje samo za skenere koji su radili, spajanje duplikata, regresija, stabilnost fingerprint-a, granice SLA statusa |
-| `ScannerParsersTest` | Parseri za Trivy (vuln, misconfig, base image), Grype, Semgrep (Sfera severity), Gitleaks, TruffleHog (NDJSON); `FROM` parser; allow-list repoa; zip-slip; detekcija stack-a |
-| `RemediationRulesTest` | KEV HIGH > običan CRITICAL; kritičnost i probijen SLA podižu prioritet; false positive opstaje kroz skenove; prihvaćen rizik se rešava kad se kod popravi; regresija resetuje workflow; SSRF zaštita webhook-a; CSV formula injection |
+| `FindingReconcilerTest` | New finding and SLA deadline, keeping `first_seen`/`due_date`, resolving only for scanners that ran, collapsing duplicates, regression, fingerprint stability, SLA status boundaries |
+| `ScannerParsersTest` | Parsers for Trivy (vuln, misconfig, base image), Grype, Semgrep (Sfera severity), Gitleaks, TruffleHog (NDJSON); `FROM` parser; repo allow-list; zip-slip; stack detection |
+| `RemediationRulesTest` | KEV HIGH > plain CRITICAL; criticality and breached SLA raise priority; false positives persist across scans; accepted risk resolves when the code is fixed; regression resets the workflow; webhook SSRF protection; CSV formula injection |
 
-Pored jediničnih testova, na živom okruženju i lokalno provereno je:
-- pravi scan javnih ranjivih repoa sa svih 5 alata (3006 nalaza) i deduplikacija na re-scan-u (0 novih);
-- izolacija tenanata (`403` / `404`) i sve CRUD operacije sa ulogama;
-- potpisana webhook isporuka (`HTTP 200`) i PDF render.
+Beyond the unit tests, the following was verified locally and on the live environment:
+- real scans of public vulnerable repos with all 5 tools (3,006 findings) and deduplication on re-scan (0 new);
+- tenant isolation (`403` / `404`) and every CRUD operation with its role checks;
+- a signed webhook delivery (`HTTP 200`) and PDF rendering.
 
 ---
 
-## 20. Ograničenja i roadmap
+## 20. Limitations and roadmap
 
-| Tema | Stanje |
+| Topic | Status |
 | :--- | :--- |
-| **Privatni repozitorijumi** | Klonira se samo javni repo; za privatni koristiti upload foldera. Plan: read-only GitHub token po organizaciji, šifrovan u bazi. |
-| **EASM** (eksterna površina napada) | Plan: tip komponente `EXTERNAL_ASSET` (domen/IP) sa `nuclei` / `subfinder` / `httpx`. |
-| **Ticketing** | Plan: dvosmerna sinhronizacija sa Jira / GitHub Issues. |
-| **AI asistent** | Plan: objašnjenje nalaza, predlog popravke i izvršni rezime preko Claude API-ja. |
-| **Zakazani izveštaji** | Plan: nedeljni PDF na email. |
-| **Skaliranje** | Danas: jedan proces, semafor, Supabase pooler. Za veći obim: worker u posebnom kontejneru, red poslova (npr. Postgres `SKIP LOCKED`) i više instanci. |
-| **Git istorija tajni** | `--depth 1` vidi samo poslednji commit; za skeniranje cele istorije potreban je pun clone (sporiji). |
+| **Private repositories** | Only public repos are cloned; use a folder upload for a private one. Plan: a read-only GitHub token per organization, encrypted in the database. |
+| **EASM** (external attack surface) | Plan: an `EXTERNAL_ASSET` component type (domain/IP) scanned with `nuclei` / `subfinder` / `httpx`. |
+| **Ticketing** | Plan: two-way sync with Jira / GitHub Issues. |
+| **AI assistant** | Plan: finding explanations, fix suggestions and an executive summary via the Claude API. |
+| **Scheduled reports** | Plan: a weekly PDF by email. |
+| **Scaling** | Today: one process, a semaphore, the Supabase pooler. For more volume: a separate worker container, a job queue (e.g. Postgres `SKIP LOCKED`) and multiple instances. |
+| **Secret history** | `--depth 1` only sees the latest commit; scanning the full history needs a full clone (slower). |
