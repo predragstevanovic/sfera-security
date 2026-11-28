@@ -4,6 +4,8 @@
 
 Organizations (tenants) register their **Systems** and the **Components** inside them (application repos, SQL/DDL databases, data-engineering pipelines). Linking a GitHub repository or uploading a folder / `.zip` starts a scan automatically with five free, open-source scanners. Findings are normalized into one model and deduplicated across scans. Each one gets an SLA deadline (Critical 30d · High 60d · Medium 90d · Low 120d), and you can export a branded PDF report in one click.
 
+> 📐 Full architecture and feature documentation: **[SYSTEM_DESIGN.md](SYSTEM_DESIGN.md)**
+>
 > **Live console:** https://sfera-security.vercel.app · **API:** https://sfera.138-2-169-195.sslip.io ([health](https://sfera.138-2-169-195.sslip.io/actuator/health))
 
 | Layer | Stack | Hosting |
