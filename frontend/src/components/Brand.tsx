@@ -10,14 +10,14 @@ export function SferaMark({ size = 32, className, mono = false }: { size?: numbe
     <svg width={size} height={size} viewBox="0 0 64 64" className={className} role="img" aria-label="Sfera Security">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={mono ? 'currentColor' : '#d4ff3a'} />
+          <stop offset="0" stopColor={mono ? 'currentColor' : '#84cc16'} />
           <stop offset="1" stopColor={mono ? 'currentColor' : '#7c5cff'} />
         </linearGradient>
       </defs>
       <circle cx="32" cy="32" r="28" fill="none" stroke={`url(#${id})`} strokeWidth="6" />
       <path d="M44 22 A12 10 0 1 0 32 32" fill="none" stroke={`url(#${id})`} strokeWidth="8" strokeLinecap="butt" />
       <path d="M32 32 A12 10 0 1 1 20 42" fill="none" stroke={`url(#${id})`} strokeWidth="8" strokeLinecap="butt" />
-      <rect x="45" y="9" width="7" height="7" fill={mono ? 'currentColor' : '#d4ff3a'} />
+      <rect x="45" y="9" width="7" height="7" fill={mono ? 'currentColor' : '#84cc16'} />
     </svg>
   )
 }
@@ -45,7 +45,7 @@ export function OrbitalEmblem({ className }: { className?: string }) {
       <svg viewBox="0 0 600 600" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
         <defs>
           <linearGradient id="orb-lime" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#d4ff3a" />
+            <stop offset="0" stopColor="#84cc16" />
             <stop offset="1" stopColor="#7c5cff" />
           </linearGradient>
           <linearGradient id="orb-violet" x1="1" y1="0" x2="0" y2="1">
@@ -66,7 +66,7 @@ export function OrbitalEmblem({ className }: { className?: string }) {
         <g className="orbit orbit-cw-90">
           {ticks.map((i) => (
             <line key={i} x1="300" y1={i % 10 === 0 ? 14 : 22} x2="300" y2="30"
-              stroke={i % 10 === 0 ? '#d4ff3a' : 'currentColor'} strokeOpacity={i % 10 === 0 ? 1 : 0.28}
+              stroke={i % 10 === 0 ? '#84cc16' : 'currentColor'} strokeOpacity={i % 10 === 0 ? 1 : 0.28}
               strokeWidth={i % 10 === 0 ? 3 : 1.2} transform={`rotate(${i * 3} 300 300)`} />
           ))}
         </g>
@@ -74,7 +74,7 @@ export function OrbitalEmblem({ className }: { className?: string }) {
         {/* 2 · thin orbit with satellites, counter-clockwise */}
         <g className="orbit orbit-ccw-40">
           <circle cx="300" cy="300" r="252" fill="none" stroke="currentColor" strokeOpacity="0.16" />
-          <circle cx="300" cy="48" r="7" fill="#d4ff3a" />
+          <circle cx="300" cy="48" r="7" fill="#84cc16" />
           <rect x="543" y="293" width="12" height="12" fill="#7c5cff" />
           <circle cx="122" cy="478" r="4" fill="#22d3ee" />
         </g>
@@ -101,7 +101,7 @@ export function OrbitalEmblem({ className }: { className?: string }) {
         {/* 6 · inner sweep: radar beam */}
         <g className="orbit orbit-cw-8">
           <path d="M300 300 L300 142 A158 158 0 0 1 420 197 Z" fill="url(#orb-lime)" fillOpacity="0.14" />
-          <line x1="300" y1="300" x2="300" y2="142" stroke="#d4ff3a" strokeOpacity="0.7" strokeWidth="1.5" />
+          <line x1="300" y1="300" x2="300" y2="142" stroke="#84cc16" strokeOpacity="0.7" strokeWidth="1.5" />
         </g>
 
         <circle cx="300" cy="300" r="158" fill="none" stroke="currentColor" strokeOpacity="0.14" />

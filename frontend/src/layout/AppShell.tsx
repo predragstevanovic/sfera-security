@@ -54,10 +54,6 @@ export default function AppShell() {
         </nav>
 
         <div className="mt-auto flex flex-col gap-3">
-          <div className="rounded-xl border border-line bg-panel-2/60 p-3 text-[11px] leading-relaxed text-muted">
-            <div className="mb-1 font-semibold text-fg">Free scanner stack</div>
-            Trivy · Grype · Semgrep · Gitleaks · TruffleHog
-          </div>
           <div className="flex items-center gap-3 rounded-xl px-2 py-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-[#22d3ee] text-xs font-bold text-white">{initials}</div>
             <div className="min-w-0 flex-1">

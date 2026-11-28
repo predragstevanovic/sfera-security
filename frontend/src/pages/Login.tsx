@@ -69,30 +69,29 @@ export default function LoginPage() {
   return (
     <div className="relative grid min-h-full overflow-hidden lg:grid-cols-[1.15fr_1fr]">
       {/* ── Left: brand stage with the rotating orbital emblem ── */}
-      <section className="relative hidden overflow-hidden border-r border-line bg-[#05070f] text-[#e8ebf5] lg:flex lg:flex-col">
-        <div className="grid-bg absolute inset-0 opacity-40" />
-        <div className="orb-a absolute -left-24 top-10 h-96 w-96 rounded-full bg-brand-500/25 blur-[110px]" />
-        <div className="orb-b absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-[#d4ff3a]/10 blur-[120px]" />
+      <section className="relative hidden overflow-hidden border-r border-line bg-[#e7eaef] text-[#0f1424] lg:flex lg:flex-col">
+        <div className="grid-bg absolute inset-0 opacity-60" />
+        <div className="orb-a absolute -left-24 top-10 h-96 w-96 rounded-full bg-brand-500/12 blur-[110px]" />
+        <div className="orb-b absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-acid/20 blur-[120px]" />
 
         <div className="relative z-10 flex items-center justify-between px-12 pt-10">
           <Wordmark />
-          <span className="rounded-full border border-white/10 px-3 py-1 font-mono text-[10px] tracking-widest text-white/50">ASPM · v1.0</span>
+          <span className="rounded-full border border-black/10 px-3 py-1 font-mono text-[10px] tracking-widest text-black/45">ASPM · v1.0</span>
         </div>
 
         <div className="relative z-10 flex flex-1 items-center justify-center px-10">
-          <OrbitalEmblem className="max-w-[min(560px,58vh)] text-white" />
+          <OrbitalEmblem className="max-w-[min(560px,58vh)] text-[#0f1424]" />
         </div>
 
-        <div className="relative z-10 grid grid-cols-3 gap-px border-t border-white/10 bg-white/10">
+        <div className="relative z-10 grid grid-cols-2 gap-px border-t border-black/10 bg-black/10">
           {[
-            ['5', 'free scanners', 'Trivy · Grype · Semgrep · Gitleaks · TruffleHog'],
             ['30/60/90/120', 'day SLA clock', 'per severity, per tenant'],
             ['1-click', 'PDF report', 'per system and per scan'],
           ].map(([big, label, hint]) => (
-            <div key={label} className="bg-[#05070f] px-8 py-6">
-              <div className="font-display text-xl font-black text-[#d4ff3a]">{big}</div>
-              <div className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-white/80">{label}</div>
-              <div className="mt-1 text-[11px] text-white/40">{hint}</div>
+            <div key={label} className="bg-[#e7eaef] px-10 py-6">
+              <div className="font-display text-xl font-black text-lime-600">{big}</div>
+              <div className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-black/75">{label}</div>
+              <div className="mt-1 text-[11px] text-black/45">{hint}</div>
             </div>
           ))}
         </div>

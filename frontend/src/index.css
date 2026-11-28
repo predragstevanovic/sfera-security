@@ -6,7 +6,7 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --font-display: "Unbounded", "Inter", ui-sans-serif, sans-serif;
-  --color-acid: #d4ff3a;
+  --color-acid: #84cc16;
 
   --color-brand-50: #f1efff;
   --color-brand-100: #e4e0ff;
@@ -26,10 +26,10 @@
 
 /* Semantic surface tokens: light first, dark overrides. */
 :root {
-  --bg: #f6f7fb;
+  --bg: #eceef2;
   --panel: #ffffff;
-  --panel-2: #f1f3f9;
-  --border: #e4e7f0;
+  --panel-2: #f3f4f7;
+  --border: #dfe2e8;
   --text: #0f1424;
   --muted: #5c6579;
   --faint: #8a92a6;

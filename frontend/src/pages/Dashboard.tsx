@@ -85,7 +85,7 @@ export default function Dashboard() {
                 <Tooltip {...tooltipStyle} />
                 <Area type="monotone" dataKey="open" name="Open backlog" stroke="#7c5cff" strokeWidth={2} fill="url(#g-open)" />
                 <Area type="monotone" dataKey="opened" name="New" stroke="#f97316" strokeWidth={1.5} fill="transparent" />
-                <Area type="monotone" dataKey="resolved" name="Resolved" stroke="#d4ff3a" strokeWidth={1.5} fill="transparent" />
+                <Area type="monotone" dataKey="resolved" name="Resolved" stroke="#84cc16" strokeWidth={1.5} fill="transparent" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
