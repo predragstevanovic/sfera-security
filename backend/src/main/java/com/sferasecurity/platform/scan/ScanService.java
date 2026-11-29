@@ -57,13 +57,15 @@ public class ScanService {
     private final TransactionTemplate tx;
     private final SferaProperties.Scans config;
     private final RemediationService remediation;
+    private final com.sferasecurity.platform.fix.GitHubAccess github;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final Semaphore slots;
 
     public ScanService(ScanRepository scans, ComponentRepository components, FindingRepository findings,
                        TenantRepository tenants, TransactionTemplate tx, SferaProperties props,
-                       RemediationService remediation) {
+                       RemediationService remediation, com.sferasecurity.platform.fix.GitHubAccess github) {
         this.remediation = remediation;
+        this.github = github;
         this.scans = scans;
         this.components = components;
         this.findings = findings;
@@ -134,7 +136,8 @@ public class ScanService {
             Files.createDirectories(workDir);
             Path source = workDir.resolve("src");
             if (component.getSourceType() == SourceType.GITHUB) {
-                SourceFetcher.cloneRepo(component.getRepositoryUrl(), component.getBranch(), source, timeout);
+                SourceFetcher.cloneRepo(component.getRepositoryUrl(), component.getBranch(), source, timeout,
+                        github.cloneToken(scan.getTenantId()));
             } else {
                 SourceFetcher.unzip(archivePath(scan.getTenantId(), component.getId()), source);
             }

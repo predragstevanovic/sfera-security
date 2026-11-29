@@ -15,8 +15,8 @@ public record SferaProperties(Jwt jwt, Cors cors, Scans scans, Demo demo, Fix fi
     public record Scans(String workDir, String uploadDir, int timeoutMinutes, int maxConcurrent) {
     }
 
-    /** Fix automation; {@code githubToken} enables opening fix pull requests (optional). */
-    public record Fix(String githubToken) {
+    /** Fix automation: the platform GitHub token and the admins (emails) whose organizations may use it. */
+    public record Fix(String githubToken, List<String> trustedAdmins) {
     }
 
     public record Demo(boolean seed) {

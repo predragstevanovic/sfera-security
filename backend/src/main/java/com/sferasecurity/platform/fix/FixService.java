@@ -49,12 +49,12 @@ public class FixService {
 
     private final ScanService scans;
     private final SferaProperties.Scans scanConfig;
-    private final GitHubClient github;
+    private final GitHubAccess access;
 
-    public FixService(ScanService scans, SferaProperties props) {
+    public FixService(ScanService scans, SferaProperties props, GitHubAccess access) {
         this.scans = scans;
         this.scanConfig = props.scans();
-        this.github = new GitHubClient(props.fix() == null ? null : props.fix().githubToken());
+        this.access = access;
     }
 
     /** A manifest rewrite ready to be shown, downloaded or committed. */
@@ -62,6 +62,7 @@ public class FixService {
     }
 
     public FixPlan plan(Finding f, Component c) {
+        GitHubClient github = access.client(c.getTenantId());
         Optional<Rewrite> rewrite = Optional.empty();
         String problem = null;
         if (isDependencyFix(f)) {
@@ -77,8 +78,10 @@ public class FixService {
             String patch = UnifiedDiff.of(r.manifestPath(), r.before(), r.patched().content());
             Optional<GitHubClient.Repo> repo = githubRepo(c);
             String hint = repo.isEmpty() ? "Pull requests are available for components cloned from github.com; download the patch instead."
-                    : !github.canWrite() ? "Set SFERA_GITHUB_TOKEN on the backend to let Sfera open the pull request."
-                    : pushHint(repo.get());
+                    : !github.canWrite() ? (access.configured()
+                            ? "Pull requests are limited to organizations of trusted admins; download the patch instead."
+                            : "Set SFERA_GITHUB_TOKEN on the backend to let Sfera open the pull request.")
+                    : pushHint(github, repo.get());
             String change = r.pinned()
                     ? "Pin the transitive dependency " + f.getPackageName() + " to " + r.patched().toVersion()
                     : "Bump " + f.getPackageName() + " from " + r.patched().fromVersion() + " to " + r.patched().toVersion();
@@ -98,7 +101,7 @@ public class FixService {
                 f.getInstalledVersion(), f.getFixedVersion(), null, false, null);
     }
 
-    private String pushHint(GitHubClient.Repo repo) {
+    private static String pushHint(GitHubClient github, GitHubClient.Repo repo) {
         try {
             return github.info(repo).canPush()
                     ? "The pull request is opened directly in " + repo.owner() + "/" + repo.name() + "."
@@ -119,8 +122,11 @@ public class FixService {
         }
         GitHubClient.Repo upstream = githubRepo(c).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                 "Pull requests are supported for github.com repositories only"));
+        GitHubClient github = access.client(c.getTenantId());
         if (!github.canWrite()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "SFERA_GITHUB_TOKEN is not configured");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, access.configured()
+                    ? "Pull requests are limited to organizations administered by a trusted admin"
+                    : "SFERA_GITHUB_TOKEN is not configured");
         }
         try {
             GitHubClient.Repo target = github.writableTarget(upstream);
@@ -172,7 +178,7 @@ public class FixService {
         }
         String path = manifest.get();
         Optional<GitHubClient.Repo> repo = githubRepo(c);
-        String content = repo.isPresent() ? github.readFile(repo.get(), path, c.getBranch()).content()
+        String content = repo.isPresent() ? access.client(c.getTenantId()).readFile(repo.get(), path, c.getBranch()).content()
                 : c.getSourceType() == SourceType.GITHUB ? readFromClone(c, path)
                 : readFromArchive(c, path);
         return patch(f, path, content);

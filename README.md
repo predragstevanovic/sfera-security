@@ -44,7 +44,8 @@ Organizations (tenants) register their **Systems** and the **Components** inside
   - Scanners run via `ProcessBuilder` (no shell) with timeouts.
 - **Fix vulnerability** (`com.sferasecurity.platform.fix`):
   - `GET /api/findings/{id}/fix` returns a fix plan. Dependency findings (SCA with a fixed version) get an automatic patch: the version is rewritten in `pom.xml`, `package.json`, `requirements*.txt`, `go.mod` or `build.gradle` (lockfiles map to their manifest) and returned as a unified diff. Everything else (SAST, secrets, IaC, container, transitive deps) gets step-by-step guidance.
-  - `POST /api/findings/{id}/fix` with `{"mode":"PULL_REQUEST"}` opens a GitHub PR (needs `SFERA_GITHUB_TOKEN`), or `{"mode":"MANUAL"}` to fix it yourself. Both move the finding to *In progress* and log it to activity and audit. Only a re-scan resolves the finding.
+  - The GitHub token is used only by organizations administered by an email in `SFERA_FIX_TRUSTED_ADMINS` (fix PRs and scanning private github.com repos); everyone else, including the public demo orgs, stays public-only.
+  - `POST /api/findings/{id}/fix` with `{"mode":"PULL_REQUEST"}` opens a GitHub PR (needs `SFERA_GITHUB_TOKEN`; directly when the token can push, otherwise in a fork on the token owner's account; transitive deps are pinned via npm overrides / Maven dependencyManagement), or `{"mode":"MANUAL"}` to fix it yourself. Both move the finding to *In progress* and log it to activity and audit. Only a re-scan resolves the finding.
 
 ## Run locally
 

@@ -64,3 +64,6 @@ sfera:
   fix:
     # Fine-grained GitHub token (Contents + Pull requests: write). Empty = patch download only.
     github-token: ${SFERA_GITHUB_TOKEN:}
+    # Comma-separated emails. Only organizations they administer may use the token
+    # (private repo scans, fix pull requests). Empty = nobody.
+    trusted-admins: ${SFERA_FIX_TRUSTED_ADMINS:}

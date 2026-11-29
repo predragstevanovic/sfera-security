@@ -25,6 +25,16 @@ public final class SourceFetcher {
     }
 
     public static void cloneRepo(String url, String branch, Path target, Duration timeout) throws IOException {
+        cloneRepo(url, branch, target, timeout, null);
+    }
+
+    /**
+     * Clones with an optional GitHub token for private github.com repositories. The token is
+     * passed through GIT_CONFIG_* environment variables, never on the command line, so it does
+     * not show up in process listings or in git's error output.
+     */
+    public static void cloneRepo(String url, String branch, Path target, Duration timeout, String githubToken)
+            throws IOException {
         if (url == null || !ALLOWED_REPO.matcher(url).matches()) {
             throw new IOException("Repository URL is not an allowed public HTTPS repository");
         }
@@ -38,8 +48,15 @@ public final class SourceFetcher {
             cmd.addAll(List.of("--branch", branch));
         }
         cmd.addAll(List.of("--", url, target.toString()));
-        ProcessRunner.Result r = ProcessRunner.run(cmd, target.getParent(), timeout,
-                java.util.Map.of("GIT_TERMINAL_PROMPT", "0", "GIT_LFS_SKIP_SMUDGE", "1"));
+        java.util.Map<String, String> env = new java.util.HashMap<>(java.util.Map.of("GIT_TERMINAL_PROMPT", "0", "GIT_LFS_SKIP_SMUDGE", "1"));
+        if (githubToken != null && !githubToken.isBlank() && url.startsWith("https://github.com/")) {
+            String basic = java.util.Base64.getEncoder().encodeToString(
+                    ("x-access-token:" + githubToken.trim()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            env.put("GIT_CONFIG_COUNT", "1");
+            env.put("GIT_CONFIG_KEY_0", "http.https://github.com/.extraheader");
+            env.put("GIT_CONFIG_VALUE_0", "AUTHORIZATION: basic " + basic);
+        }
+        ProcessRunner.Result r = ProcessRunner.run(cmd, target.getParent(), timeout, env);
         if (r.exitCode() != 0) {
             String out = r.output() == null ? "" : r.output();
             if (out.contains("could not read Username") || out.contains("Repository not found")
