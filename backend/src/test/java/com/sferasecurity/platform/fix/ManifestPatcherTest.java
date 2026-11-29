@@ -80,6 +80,29 @@ class ManifestPatcherTest {
     }
 
     @Test
+    void pinsTransitiveNpmDependencyWithOverrides() {
+        String json = "{\n  \"name\": \"app\",\n  \"dependencies\": {\n    \"express\": \"4.17.1\"\n  }\n}\n";
+        var p = ManifestPatcher.pin("package.json", json, "qs", "6.7.0", "6.7.3").orElseThrow();
+        assertThat(p.content()).contains("  },\n  \"overrides\": {\n    \"qs\": \"6.7.3\"\n  }\n}");
+        String diff = UnifiedDiff.of("package.json", json, p.content());
+        assertThat(diff).contains("+  },\n+  \"overrides\": {\n+    \"qs\": \"6.7.3\"\n");
+        String withOverrides = "{\n  \"overrides\": {\n    \"a\": \"1\"\n  }\n}\n";
+        assertThat(ManifestPatcher.pin("package.json", withOverrides, "qs", null, "6.7.3").orElseThrow().content())
+                .contains("\"overrides\": {\n    \"qs\": \"6.7.3\",\n    \"a\": \"1\"");
+    }
+
+    @Test
+    void pinsTransitiveMavenDependencyInDependencyManagement() {
+        String pom = "<project>\n  <dependencies/>\n</project>\n";
+        var p = ManifestPatcher.pin("pom.xml", pom, "org.yaml:snakeyaml", "1.33", "2.0").orElseThrow();
+        assertThat(p.content()).contains("<dependencyManagement>").contains("<artifactId>snakeyaml</artifactId>")
+                .contains("<version>2.0</version>").endsWith("</dependencyManagement>\n</project>\n");
+        String managed = "<project><dependencyManagement>\n    <dependencies>\n    </dependencies></dependencyManagement></project>";
+        assertThat(ManifestPatcher.pin("pom.xml", managed, "a:b", "1", "2").orElseThrow().content())
+                .containsOnlyOnce("<dependencyManagement>").contains("<artifactId>b</artifactId>");
+    }
+
+    @Test
     void rejectsPathsEscapingTheSourceRoot() {
         assertThat(FixService.safeRelative("./a/pom.xml")).isEqualTo("a/pom.xml");
         assertThatThrownBy(() -> FixService.safeRelative("../etc/passwd")).isInstanceOf(IllegalArgumentException.class);

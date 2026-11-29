@@ -154,6 +154,98 @@ public final class ManifestPatcher {
         return Optional.of(new Patched(replaced, m.group(3), to));
     }
 
+    // ── transitive dependencies: pin instead of bump ────────────────────────
+
+    /**
+     * Forces a transitive dependency to {@code toVersion} when it is not declared directly:
+     * npm {@code overrides}, Maven {@code <dependencyManagement>}, a pip pin line or a Go
+     * {@code require}. Only call this after {@link #bump} found nothing to rewrite.
+     */
+    public static Optional<Patched> pin(String manifestPath, String content, String packageName, String installed,
+                                        String toVersion) {
+        if (content == null || packageName == null || toVersion == null) {
+            return Optional.empty();
+        }
+        String name = manifestPath.substring(manifestPath.replace('\\', '/').lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+        String nl = content.contains("\r\n") ? "\r\n" : "\n";
+        String from = installed == null ? "transitive" : installed;
+        if (name.equals("package.json")) {
+            return npmOverride(content, packageName, toVersion, nl).map(c -> new Patched(c, from, toVersion));
+        }
+        if (name.equals("pom.xml") && packageName.contains(":")) {
+            return mavenManaged(content, packageName, toVersion, nl).map(c -> new Patched(c, from, toVersion));
+        }
+        if (name.startsWith("requirements")) {
+            String sep = content.isEmpty() || content.endsWith("\n") ? "" : nl;
+            return Optional.of(new Patched(content + sep + "# pinned by Sfera Security (transitive fix)" + nl
+                    + packageName + ">=" + toVersion + nl, from, toVersion));
+        }
+        if (name.equals("go.mod")) {
+            String target = toVersion.startsWith("v") ? toVersion : "v" + toVersion;
+            String sep = content.endsWith("\n") ? "" : nl;
+            return Optional.of(new Patched(content + sep + nl + "require " + packageName + " " + target + " // indirect, pinned by Sfera Security" + nl,
+                    from, target));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> npmOverride(String json, String pkg, String to, String nl) {
+        String entry = "\"" + pkg + "\": \"" + to + "\"";
+        Matcher existing = Pattern.compile("\"overrides\"\\s*:\\s*\\{").matcher(json);
+        if (existing.find()) {
+            int brace = existing.end();
+            boolean empty = json.substring(brace).trim().startsWith("}");
+            String indent = indentOf(json, existing.start()) + "  ";
+            return Optional.of(json.substring(0, brace) + nl + indent + entry + (empty ? "" : ",") + json.substring(brace));
+        }
+        int end = json.lastIndexOf('}');
+        if (end < 0) {
+            return Optional.empty();
+        }
+        int prev = end - 1;
+        while (prev >= 0 && Character.isWhitespace(json.charAt(prev))) {
+            prev--;
+        }
+        if (prev < 0) {
+            return Optional.empty();
+        }
+        String block = "  \"overrides\": {" + nl + "    " + entry + nl + "  }";
+        boolean emptyObject = json.charAt(prev) == '{';
+        return Optional.of(json.substring(0, prev + 1) + (emptyObject ? "" : ",") + nl + block + nl + json.substring(end));
+    }
+
+    private static Optional<String> mavenManaged(String pom, String pkg, String to, String nl) {
+        String group = pkg.substring(0, pkg.indexOf(':'));
+        String artifact = pkg.substring(pkg.indexOf(':') + 1);
+        String dep = "<dependency>" + nl
+                + "        <!-- pinned by Sfera Security (transitive fix) -->" + nl
+                + "        <groupId>" + group + "</groupId>" + nl
+                + "        <artifactId>" + artifact + "</artifactId>" + nl
+                + "        <version>" + to + "</version>" + nl
+                + "      </dependency>";
+        Matcher dm = Pattern.compile("<dependencyManagement>\\s*<dependencies>").matcher(pom);
+        if (dm.find()) {
+            return Optional.of(pom.substring(0, dm.end()) + nl + "      " + dep + pom.substring(dm.end()));
+        }
+        int end = pom.lastIndexOf("</project>");
+        if (end < 0) {
+            return Optional.empty();
+        }
+        // Maven's model reader accepts top-level elements in any order
+        String block = "  <dependencyManagement>" + nl + "    <dependencies>" + nl + "      " + dep + nl
+                + "    </dependencies>" + nl + "  </dependencyManagement>" + nl;
+        return Optional.of(pom.substring(0, end) + block + pom.substring(end));
+    }
+
+    private static String indentOf(String s, int pos) {
+        int lineStart = s.lastIndexOf('\n', pos - 1) + 1;
+        int i = lineStart;
+        while (i < s.length() && (s.charAt(i) == ' ' || s.charAt(i) == '\t')) {
+            i++;
+        }
+        return s.substring(lineStart, i);
+    }
+
     private static String splice(String s, int start, int end, String value) {
         return s.substring(0, start) + value + s.substring(end);
     }

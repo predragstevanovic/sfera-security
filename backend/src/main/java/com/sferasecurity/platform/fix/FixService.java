@@ -58,7 +58,7 @@ public class FixService {
     }
 
     /** A manifest rewrite ready to be shown, downloaded or committed. */
-    record Rewrite(String manifestPath, String before, ManifestPatcher.Patched patched, GitHubClient.RemoteFile remote) {
+    record Rewrite(String manifestPath, String before, ManifestPatcher.Patched patched, boolean pinned) {
     }
 
     public FixPlan plan(Finding f, Component c) {
@@ -75,19 +75,21 @@ public class FixService {
         if (rewrite.isPresent()) {
             Rewrite r = rewrite.get();
             String patch = UnifiedDiff.of(r.manifestPath(), r.before(), r.patched().content());
-            boolean onGitHub = c.getSourceType() == SourceType.GITHUB && GitHubClient.parse(c.getRepositoryUrl()).isPresent();
-            String hint = !onGitHub ? "Pull requests are available for components cloned from github.com; download the patch instead."
+            Optional<GitHubClient.Repo> repo = githubRepo(c);
+            String hint = repo.isEmpty() ? "Pull requests are available for components cloned from github.com; download the patch instead."
                     : !github.canWrite() ? "Set SFERA_GITHUB_TOKEN on the backend to let Sfera open the pull request."
-                    : null;
-            List<String> steps = List.of(
-                    "Bump " + f.getPackageName() + " from " + r.patched().fromVersion() + " to " + r.patched().toVersion()
-                            + " in " + r.manifestPath() + ".",
+                    : pushHint(repo.get());
+            String change = r.pinned()
+                    ? "Pin the transitive dependency " + f.getPackageName() + " to " + r.patched().toVersion()
+                    : "Bump " + f.getPackageName() + " from " + r.patched().fromVersion() + " to " + r.patched().toVersion();
+            List<String> steps = List.of(change + " in " + r.manifestPath() + ".",
                     "Regenerate the lockfile (mvn verify / npm install / pip install -r / go mod tidy) and run the tests.",
                     "Merge, then re-scan the component: Sfera resolves the finding automatically.");
             return new FixPlan(f.getId(), FixPlan.Strategy.DEPENDENCY_UPGRADE, true,
-                    "Upgrade " + f.getPackageName() + " to " + r.patched().toVersion() + " (fixes " + f.getRuleId() + ").",
+                    (r.pinned() ? "Pin " : "Upgrade ") + f.getPackageName() + " to " + r.patched().toVersion()
+                            + " (fixes " + f.getRuleId() + ").",
                     steps, r.manifestPath(), r.patched().fromVersion(), r.patched().toVersion(), patch,
-                    onGitHub && github.canWrite(), hint);
+                    repo.isPresent() && github.canWrite(), hint);
         }
         FixAdvisor.Advice advice = FixAdvisor.advise(f);
         List<String> steps = problem == null ? advice.steps()
@@ -96,32 +98,56 @@ public class FixService {
                 f.getInstalledVersion(), f.getFixedVersion(), null, false, null);
     }
 
-    /** Opens a pull request with the dependency bump. Returns the PR URL and branch. */
+    private String pushHint(GitHubClient.Repo repo) {
+        try {
+            return github.info(repo).canPush()
+                    ? "The pull request is opened directly in " + repo.owner() + "/" + repo.name() + "."
+                    : "No write access to " + repo.owner() + "/" + repo.name()
+                    + ": Sfera forks it to your GitHub account and opens the pull request in the fork.";
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Opens a pull request with the fix: directly in the repository when the token can push,
+     * otherwise in the token owner's fork. Returns the PR URL and branch.
+     */
     public FixPlan.ApplyResult openPullRequest(Finding f, Component c) {
         if (!isDependencyFix(f)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This finding has no automatic fix");
         }
-        GitHubClient.Repo repo = GitHubClient.parse(c.getRepositoryUrl()).filter(x -> c.getSourceType() == SourceType.GITHUB)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
-                        "Pull requests are supported for github.com repositories only"));
+        GitHubClient.Repo upstream = githubRepo(c).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                "Pull requests are supported for github.com repositories only"));
         if (!github.canWrite()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "SFERA_GITHUB_TOKEN is not configured");
         }
         try {
-            Rewrite r = rewrite(f, c).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
-                    f.getPackageName() + " is not declared directly in the manifest; follow the manual steps"));
+            GitHubClient.Repo target = github.writableTarget(upstream);
+            boolean fork = !target.equals(upstream);
+            String base = !fork && c.getBranch() != null && !c.getBranch().isBlank() ? c.getBranch()
+                    : github.info(target).defaultBranch();
+            String path = ManifestPatcher.manifestFor(f.getFilePath()).map(FixService::safeRelative)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                            "No manifest for " + f.getFilePath()));
+            GitHubClient.RemoteFile file = github.readFile(target, path, base);
+            Rewrite r = patch(f, path, file.content()).orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT, "Sfera cannot rewrite " + path + " for " + f.getPackageName()
+                    + "; follow the manual steps"));
             String branch = "sfera/fix-" + slug(f.getPackageName()) + "-" + slug(r.patched().toVersion()) + "-"
-                    + f.getId().toString().substring(0, 8);
-            String title = "fix(deps): bump " + f.getPackageName() + " to " + r.patched().toVersion() + " (" + f.getRuleId() + ")";
+                    + Long.toString(System.currentTimeMillis() / 1000, 36);
+            String verb = r.pinned() ? "pin" : "bump";
+            String title = "fix(deps): " + verb + " " + f.getPackageName() + " to " + r.patched().toVersion()
+                    + " (" + f.getRuleId() + ")";
             String body = "Opened by **Sfera Security** to remediate `" + f.getRuleId() + "` (" + f.getSeverity() + ").\n\n"
-                    + "- Package: `" + f.getPackageName() + "`\n"
+                    + "- Package: `" + f.getPackageName() + "`" + (r.pinned() ? " (transitive dependency, pinned)" : "") + "\n"
                     + "- Version: `" + r.patched().fromVersion() + "` → `" + r.patched().toVersion() + "`\n"
                     + "- File: `" + r.manifestPath() + "`\n"
+                    + (fork ? "- Upstream: https://github.com/" + upstream.owner() + "/" + upstream.name() + "\n" : "")
                     + (f.getReferenceUrl() == null ? "" : "- Advisory: " + f.getReferenceUrl() + "\n")
                     + "\nRegenerate the lockfile and run the tests before merging. "
                     + "The finding resolves automatically on the next Sfera scan after merge.";
-            String url = github.openPullRequest(repo, r.remote().ref(), branch, r.manifestPath(), r.patched().content(),
-                    r.remote().sha(), title, body);
+            String url = github.openPullRequest(target, base, branch, path, r.patched().content(), file.sha(), title, body);
             return new FixPlan.ApplyResult(FixPlan.Mode.PULL_REQUEST, url, branch);
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, e.getMessage());
@@ -135,29 +161,37 @@ public class FixService {
                 && f.getPackageName() != null && f.getFixedVersion() != null && f.getFilePath() != null;
     }
 
+    private static Optional<GitHubClient.Repo> githubRepo(Component c) {
+        return c.getSourceType() == SourceType.GITHUB ? GitHubClient.parse(c.getRepositoryUrl()) : Optional.empty();
+    }
+
     private Optional<Rewrite> rewrite(Finding f, Component c) throws IOException {
         Optional<String> manifest = ManifestPatcher.manifestFor(f.getFilePath()).map(FixService::safeRelative);
-        Optional<String> target = ManifestPatcher.chooseTarget(f.getInstalledVersion(), f.getFixedVersion());
-        if (manifest.isEmpty() || target.isEmpty()) {
+        if (manifest.isEmpty()) {
             return Optional.empty();
         }
         String path = manifest.get();
-        GitHubClient.RemoteFile remote = null;
-        String content;
-        Optional<GitHubClient.Repo> repo = GitHubClient.parse(c.getRepositoryUrl());
-        if (c.getSourceType() == SourceType.GITHUB && repo.isPresent()) {
-            remote = github.readFile(repo.get(), path, c.getBranch());
-            content = remote.content();
-        } else if (c.getSourceType() == SourceType.GITHUB) {
-            content = readFromClone(c, path);
-        } else {
-            content = readFromArchive(c, path);
+        Optional<GitHubClient.Repo> repo = githubRepo(c);
+        String content = repo.isPresent() ? github.readFile(repo.get(), path, c.getBranch()).content()
+                : c.getSourceType() == SourceType.GITHUB ? readFromClone(c, path)
+                : readFromArchive(c, path);
+        return patch(f, path, content);
+    }
+
+    /** Direct bump when the dependency is declared in the manifest, otherwise a transitive pin. */
+    static Optional<Rewrite> patch(Finding f, String path, String content) {
+        Optional<String> target = ManifestPatcher.chooseTarget(f.getInstalledVersion(), f.getFixedVersion());
+        if (target.isEmpty()) {
+            return Optional.empty();
         }
-        String before = content;
-        GitHubClient.RemoteFile file = remote;
-        return ManifestPatcher.bump(path, content, f.getPackageName(), target.get())
-                .filter(p -> !p.content().equals(before))
-                .map(p -> new Rewrite(path, before, p, file));
+        Optional<Rewrite> bumped = ManifestPatcher.bump(path, content, f.getPackageName(), target.get())
+                .filter(p -> !p.content().equals(content))
+                .map(p -> new Rewrite(path, content, p, false));
+        if (bumped.isPresent()) {
+            return bumped;
+        }
+        return ManifestPatcher.pin(path, content, f.getPackageName(), f.getInstalledVersion(), target.get())
+                .map(p -> new Rewrite(path, content, p, true));
     }
 
     /** GitLab / Bitbucket: shallow-clone with the same hardened fetcher the scans use. */

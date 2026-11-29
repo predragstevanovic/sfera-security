@@ -85,6 +85,62 @@ public class GitHubClient {
         return pr.path("html_url").asString();
     }
 
+    /** Default branch and whether the token may push to the repository. */
+    public record RepoInfo(String defaultBranch, boolean canPush) {
+    }
+
+    public RepoInfo info(Repo repo) throws IOException {
+        JsonNode r = call("GET", "/repos/" + repo.owner() + "/" + repo.name(), null);
+        return new RepoInfo(r.path("default_branch").asString("main"), r.path("permissions").path("push").asBoolean(false));
+    }
+
+    /**
+     * The repository a fix branch can be pushed to: the repository itself when the token has
+     * push access, otherwise the token owner's fork (created on first use, synced with upstream).
+     * PRs are then opened inside that fork, never against third-party upstream projects.
+     */
+    public Repo writableTarget(Repo upstream) throws IOException {
+        if (!canWrite()) {
+            throw new IOException("SFERA_GITHUB_TOKEN is not configured");
+        }
+        RepoInfo info = info(upstream);
+        if (info.canPush()) {
+            return upstream;
+        }
+        JsonNode fork = call("POST", "/repos/" + upstream.owner() + "/" + upstream.name() + "/forks",
+                Map.of("default_branch_only", true));
+        Repo target = new Repo(fork.path("owner").path("login").asString(), fork.path("name").asString());
+        // forking is asynchronous: wait until the fork's git data is reachable
+        for (int i = 0; i < 30; i++) {
+            try {
+                call("GET", "/repos/" + target.owner() + "/" + target.name() + "/git/ref/heads/"
+                        + encodePath(info.defaultBranch()), null);
+                break;
+            } catch (IOException notYet) {
+                if (i == 29) {
+                    throw new IOException("Fork " + target.owner() + "/" + target.name() + " is not ready yet, try again in a minute");
+                }
+                sleep();
+            }
+        }
+        try {
+            call("POST", "/repos/" + target.owner() + "/" + target.name() + "/merge-upstream",
+                    Map.of("branch", info.defaultBranch()));
+        } catch (IOException e) {
+            // an existing fork that diverged; the PR is still based on the fork's own branch
+        }
+        return target;
+    }
+
+    private static void sleep() throws IOException {
+        try {
+            Thread.sleep(2000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while waiting for the fork");
+        }
+    }
+
     private String defaultBranch(Repo repo) throws IOException {
         return call("GET", "/repos/" + repo.owner() + "/" + repo.name(), null).path("default_branch").asString("main");
     }
