@@ -278,6 +278,15 @@ public final class ManifestPatcher {
                 .or(() -> Optional.of(newer.getFirst()));
     }
 
+    /** Major line of a version; for 0.x the minor is the breaking line (0.34 vs 0.35). */
+    public static String majorOf(String v) {
+        if (v == null) {
+            return "";
+        }
+        String[] parts = v.replaceFirst("^v", "").split("[.\\-+]");
+        return parts.length > 1 && parts[0].equals("0") ? "0." + parts[1] : parts[0];
+    }
+
     private static String major(String v) {
         String[] parts = v.replaceFirst("^v", "").split("[.\\-+]");
         return parts.length == 0 ? null : parts[0];

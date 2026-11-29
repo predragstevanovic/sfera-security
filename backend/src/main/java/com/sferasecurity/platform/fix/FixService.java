@@ -66,7 +66,7 @@ public class FixService {
     }
 
     /** All open findings of one package in one manifest, and the single version that fixes every one. */
-    record Group(List<Finding> findings, Optional<String> target) {
+    record Group(List<Finding> findings, Optional<String> target, boolean mixedMajors) {
     }
 
     public FixPlan plan(Finding f, Component c) {
@@ -77,7 +77,7 @@ public class FixService {
         if (isDependencyFix(f)) {
             try {
                 group = group(f);
-                rewrite = rewrite(f, c, group.target());
+                rewrite = rewrite(f, c, group);
             } catch (LockfileStale e) {
                 return new FixPlan(f.getId(), FixPlan.Strategy.DEPENDENCY_UPGRADE, false,
                         "The manifest is already fixed; regenerate the lockfile.",
@@ -156,7 +156,7 @@ public class FixService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                             "No manifest for " + f.getFilePath()));
             GitHubClient.RemoteFile file = github.readFile(target, path, base);
-            Rewrite r = patch(f, path, file.content(), group.target()).orElseThrow(() -> new ResponseStatusException(
+            Rewrite r = patch(f, path, file.content(), group.target(), group.mixedMajors()).orElseThrow(() -> new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Sfera cannot rewrite " + path + " for " + f.getPackageName()
                     + "; follow the manual steps"));
             int covered = group.findings().size();
@@ -193,11 +193,16 @@ public class FixService {
 
     Group group(Finding f) {
         String manifest = ManifestPatcher.manifestFor(f.getFilePath()).orElse(f.getFilePath());
-        List<Finding> same = findings.findByComponentId(f.getComponentId()).stream()
+        List<Finding> pkg = findings.findByComponentId(f.getComponentId()).stream()
                 .filter(FixService::isDependencyFix)
                 .filter(x -> f.getPackageName().equals(x.getPackageName())
                         && manifest.equals(ManifestPatcher.manifestFor(x.getFilePath()).orElse(x.getFilePath())))
                 .toList();
+        // one group per installed version: other copies of the package are separate fixes
+        List<Finding> same = pkg.stream()
+                .filter(x -> java.util.Objects.equals(x.getInstalledVersion(), f.getInstalledVersion())).toList();
+        boolean mixedMajors = pkg.stream().map(x -> ManifestPatcher.majorOf(x.getInstalledVersion()))
+                .distinct().count() > 1;
         if (same.isEmpty()) {
             same = List.of(f);
         }
@@ -205,14 +210,14 @@ public class FixService {
                 .map(x -> ManifestPatcher.chooseTarget(x.getInstalledVersion(), x.getFixedVersion()))
                 .flatMap(Optional::stream)
                 .max(ManifestPatcher::compare);
-        return new Group(same, target);
+        return new Group(same, target, mixedMajors);
     }
 
     private static Optional<GitHubClient.Repo> githubRepo(Component c) {
         return c.getSourceType() == SourceType.GITHUB ? GitHubClient.parse(c.getRepositoryUrl()) : Optional.empty();
     }
 
-    private Optional<Rewrite> rewrite(Finding f, Component c, Optional<String> target) throws IOException {
+    private Optional<Rewrite> rewrite(Finding f, Component c, Group group) throws IOException {
         Optional<String> manifest = ManifestPatcher.manifestFor(f.getFilePath()).map(FixService::safeRelative);
         if (manifest.isEmpty()) {
             return Optional.empty();
@@ -222,11 +227,11 @@ public class FixService {
         String content = repo.isPresent() ? access.client(c.getTenantId()).readFile(repo.get(), path, c.getBranch()).content()
                 : c.getSourceType() == SourceType.GITHUB ? readFromClone(c, path)
                 : readFromArchive(c, path);
-        return patch(f, path, content, target);
+        return patch(f, path, content, group.target(), group.mixedMajors());
     }
 
     /** Direct bump when the dependency is declared in the manifest, otherwise a transitive pin. */
-    static Optional<Rewrite> patch(Finding f, String path, String content, Optional<String> target) {
+    static Optional<Rewrite> patch(Finding f, String path, String content, Optional<String> target, boolean mixedMajors) {
         if (target.isEmpty()) {
             return Optional.empty();
         }
@@ -240,6 +245,9 @@ public class FixService {
                         + f.getInstalledVersion() + ". Regenerate the lockfile (e.g. bun install / npm install) and commit it.");
             }
             return Optional.of(new Rewrite(path, content, declared.get(), false));
+        }
+        if (mixedMajors) {
+            return Optional.empty(); // a global override would force every copy onto one major line
         }
         return ManifestPatcher.pin(path, content, f.getPackageName(), f.getInstalledVersion(), target.get())
                 .map(p -> new Rewrite(path, content, p, true));
