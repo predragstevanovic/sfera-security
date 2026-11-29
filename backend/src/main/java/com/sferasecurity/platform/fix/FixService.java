@@ -78,6 +78,11 @@ public class FixService {
             try {
                 group = group(f);
                 rewrite = rewrite(f, c, group.target());
+            } catch (LockfileStale e) {
+                return new FixPlan(f.getId(), FixPlan.Strategy.DEPENDENCY_UPGRADE, false,
+                        "The manifest is already fixed; regenerate the lockfile.",
+                        List.of(e.getMessage(), "Re-scan the component after committing the lockfile."),
+                        f.getFilePath(), f.getInstalledVersion(), group.target().orElse(null), null, false, null);
             } catch (IOException | RuntimeException e) {
                 log.info("Could not read manifest for finding {}: {}", f.getId(), e.getMessage());
                 problem = "Could not read the manifest from the source: " + e.getMessage();
@@ -176,7 +181,7 @@ public class FixService {
                     group.findings().stream().map(Finding::getId).toList());
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, e.getMessage());
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | LockfileStale e) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
         }
     }
@@ -225,14 +230,26 @@ public class FixService {
         if (target.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Rewrite> bumped = ManifestPatcher.bump(path, content, f.getPackageName(), target.get())
-                .filter(p -> !p.content().equals(content))
-                .map(p -> new Rewrite(path, content, p, false));
-        if (bumped.isPresent()) {
-            return bumped;
+        Optional<ManifestPatcher.Patched> declared = ManifestPatcher.bump(path, content, f.getPackageName(), target.get());
+        if (declared.isPresent()) {
+            String current = declared.get().fromVersion();
+            if (ManifestPatcher.compare(current, target.get()) >= 0) {
+                // never downgrade: the manifest already asks for a fixed version, only the lockfile is behind
+                throw new LockfileStale(path + " already requires " + f.getPackageName() + " " + current
+                        + " (fixed in " + target.get() + "), but " + f.getFilePath() + " still resolves "
+                        + f.getInstalledVersion() + ". Regenerate the lockfile (e.g. bun install / npm install) and commit it.");
+            }
+            return Optional.of(new Rewrite(path, content, declared.get(), false));
         }
         return ManifestPatcher.pin(path, content, f.getPackageName(), f.getInstalledVersion(), target.get())
                 .map(p -> new Rewrite(path, content, p, true));
+    }
+
+    /** The manifest is already fixed; only the lockfile is out of date. */
+    static final class LockfileStale extends RuntimeException {
+        LockfileStale(String message) {
+            super(message);
+        }
     }
 
     /** GitLab / Bitbucket: shallow-clone with the same hardened fetcher the scans use. */
