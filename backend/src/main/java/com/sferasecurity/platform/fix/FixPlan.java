@@ -19,6 +19,7 @@ public record FixPlan(UUID findingId, Strategy strategy, boolean automated, Stri
     public record ApplyRequest(Mode mode) {
     }
 
-    public record ApplyResult(Mode mode, String pullRequestUrl, String branch) {
+    /** {@code coveredFindings}: every open finding of the same package that this fix also resolves. */
+    public record ApplyResult(Mode mode, String pullRequestUrl, String branch, java.util.List<UUID> coveredFindings) {
     }
 }

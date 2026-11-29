@@ -12,6 +12,8 @@ import com.sferasecurity.platform.repo.ComponentRepository;
 import com.sferasecurity.platform.repo.FindingRepository;
 import com.sferasecurity.platform.security.CurrentUser;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -73,27 +75,42 @@ public class FixController {
         FixPlan.Mode mode = req == null || req.mode() == null ? FixPlan.Mode.MANUAL : req.mode();
         FixPlan.ApplyResult result = mode == FixPlan.Mode.PULL_REQUEST
                 ? fixes.openPullRequest(f, component(f, user))
-                : new FixPlan.ApplyResult(FixPlan.Mode.MANUAL, null, null);
+                : new FixPlan.ApplyResult(FixPlan.Mode.MANUAL, null, null, List.of(id));
 
         FindingView view = tx.execute(s -> {
-            Finding fresh = load(id, user);
-            Workflow before = fresh.getWorkflow();
-            if (before == Workflow.TRIAGE || before == Workflow.CONFIRMED) {
-                fresh.setWorkflow(Workflow.IN_PROGRESS);
+            List<UUID> ids = new ArrayList<>(result.coveredFindings() == null ? List.of() : result.coveredFindings());
+            if (!ids.contains(id)) {
+                ids.add(id);
             }
-            if (fresh.getAssigneeId() == null) {
-                fresh.setAssigneeId(user.userId());
+            Finding main = null;
+            for (UUID fid : ids) {
+                Finding fresh = findings.findByIdAndTenantId(fid, user.tenantId()).orElse(null);
+                if (fresh == null || fresh.getStatus() != FindingStatus.OPEN) {
+                    continue;
+                }
+                Workflow before = fresh.getWorkflow();
+                if (before == Workflow.TRIAGE || before == Workflow.CONFIRMED) {
+                    fresh.setWorkflow(Workflow.IN_PROGRESS);
+                }
+                if (fresh.getAssigneeId() == null) {
+                    fresh.setAssigneeId(user.userId());
+                }
+                String text = mode == FixPlan.Mode.PULL_REQUEST
+                        ? "Fix pull request opened: " + result.pullRequestUrl()
+                        : "Fix started manually (patch / remediation steps taken by " + user.email() + ")";
+                if (before != fresh.getWorkflow()) {
+                    text += " · workflow " + before + " → " + fresh.getWorkflow();
+                }
+                remediation.event(user.tenantId(), fresh.getId(), user.email(), text);
+                Finding saved = findings.save(fresh);
+                if (fid.equals(id)) {
+                    main = saved;
+                }
             }
-            String text = mode == FixPlan.Mode.PULL_REQUEST
-                    ? "Fix pull request opened: " + result.pullRequestUrl()
-                    : "Fix started manually (patch / remediation steps taken by " + user.email() + ")";
-            if (before != fresh.getWorkflow()) {
-                text += " · workflow " + before + " → " + fresh.getWorkflow();
-            }
-            remediation.event(user.tenantId(), fresh.getId(), user.email(), text);
-            audit.record(user, mode == FixPlan.Mode.PULL_REQUEST ? "FIX_PR_OPENED" : "FIX_STARTED", "FINDING",
-                    fresh.getId(), fresh.getRuleId() + (result.pullRequestUrl() == null ? "" : " · " + result.pullRequestUrl()));
-            return FindingView.of(findings.save(fresh), catalog.load(user.tenantId()), Instant.now());
+            audit.record(user, mode == FixPlan.Mode.PULL_REQUEST ? "FIX_PR_OPENED" : "FIX_STARTED", "FINDING", id,
+                    f.getRuleId() + " · " + ids.size() + " finding(s)"
+                            + (result.pullRequestUrl() == null ? "" : " · " + result.pullRequestUrl()));
+            return FindingView.of(main == null ? load(id, user) : main, catalog.load(user.tenantId()), Instant.now());
         });
         return new FixResponse(result, view);
     }

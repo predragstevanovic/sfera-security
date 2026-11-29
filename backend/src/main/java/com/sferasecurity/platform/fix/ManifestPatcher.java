@@ -28,7 +28,7 @@ public final class ManifestPatcher {
         String name = path.substring(slash + 1).toLowerCase(Locale.ROOT);
         return switch (name) {
             case "pom.xml", "package.json", "go.mod", "build.gradle", "build.gradle.kts" -> Optional.of(path);
-            case "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml" -> Optional.of(dir + "package.json");
+            case "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb" -> Optional.of(dir + "package.json");
             case "go.sum" -> Optional.of(dir + "go.mod");
             case "gradle.lockfile" -> Optional.of(dir + "build.gradle");
             default -> name.startsWith("requirements") && name.endsWith(".txt") ? Optional.of(path) : Optional.empty();
@@ -284,7 +284,7 @@ public final class ManifestPatcher {
     }
 
     /** Numeric-aware version comparison ("1.10.0" &gt; "1.9.3"); qualifiers sort before the release. */
-    static int compare(String a, String b) {
+    public static int compare(String a, String b) {
         String[] x = a.replaceFirst("^v", "").split("[.\\-+]");
         String[] y = b.replaceFirst("^v", "").split("[.\\-+]");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
