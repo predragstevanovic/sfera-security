@@ -109,3 +109,25 @@ export interface WebhookView {
   lastStatus: string | null; lastDeliveryAt: string | null; secret: string | null
 }
 export interface ActivityView { id: string; authorEmail: string | null; kind: 'COMMENT' | 'EVENT'; body: string; createdAt: string }
+
+export type FixStrategy = 'DEPENDENCY_UPGRADE' | 'BASE_IMAGE_UPGRADE' | 'CODE_CHANGE' | 'SECRET_ROTATION' | 'CONFIG_CHANGE'
+
+/** GET /api/findings/{id}/fix: an automatic patch (dependency bump) or step-by-step guidance. */
+export interface FixPlan {
+  findingId: string
+  strategy: FixStrategy
+  automated: boolean
+  summary: string
+  steps: string[]
+  filePath: string | null
+  fromVersion: string | null
+  toVersion: string | null
+  patch: string | null
+  pullRequestAvailable: boolean
+  pullRequestHint: string | null
+}
+
+export interface FixResponse {
+  result: { mode: 'PULL_REQUEST' | 'MANUAL'; pullRequestUrl: string | null; branch: string | null }
+  finding: FindingView
+}

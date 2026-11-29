@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, CheckCircle2, ExternalLink, Flame, MessageSquare, RotateCcw, ShieldOff, Trash2 } from 'lucide-react'
+import { CalendarClock, CheckCircle2, ExternalLink, Flame, MessageSquare, RotateCcw, ShieldOff, Trash2, Wrench } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { ActivityView, CampaignView, FindingView, MemberView, TeamView, Workflow } from '../lib/types'
 import { WORKFLOWS, categoryLabel, cn, fmtDate, fmtDateTime, scannerLabel, statusLabel, timeAgo, workflowLabel } from '../lib/format'
 import { Button, Input, Label, Modal, Select, Textarea, useToast } from './ui'
+import FixDialog from './FixDialog'
 
 /** Everything a remediator does on one finding: ownership, workflow, exceptions, deadline, discussion. */
 export default function FindingPanel({ finding, onChange }: { finding: FindingView; onChange: (f: FindingView) => void }) {
@@ -14,6 +15,7 @@ export default function FindingPanel({ finding, onChange }: { finding: FindingVi
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<null | 'accept' | 'fp' | 'reopen' | 'due'>(null)
   const [comment, setComment] = useState('')
+  const [fixOpen, setFixOpen] = useState(false)
   const f = finding
 
   const members = useQuery({ queryKey: ['members'], queryFn: () => api.get<MemberView[]>('/api/tenant/members') })
@@ -33,6 +35,10 @@ export default function FindingPanel({ finding, onChange }: { finding: FindingVi
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Action failed')
     }
+  }
+  function fixed(updated: FindingView) {
+    onChange(updated)
+    for (const key of [['findings'], ['activity', f.id], ['dashboard'], ['campaigns']]) qc.invalidateQueries({ queryKey: key })
   }
   const patch = (body: Record<string, string | null>, ok: string) => act(api.patch<FindingView>(`/api/findings/${f.id}`, body), ok)
 
@@ -103,6 +109,12 @@ export default function FindingPanel({ finding, onChange }: { finding: FindingVi
         </label>
       </section>
 
+      {isOpen && (
+        <Button variant="primary" className="w-full" onClick={() => setFixOpen(true)}>
+          <Wrench className="h-4 w-4" /> Fix vulnerability
+        </Button>
+      )}
+
       {canWrite && (
         <div className="flex flex-wrap gap-2">
           {isOpen && isAdmin && <Button size="sm" onClick={() => setDialog('accept')}><ShieldOff className="h-3.5 w-3.5" /> Accept risk</Button>}
@@ -158,6 +170,7 @@ export default function FindingPanel({ finding, onChange }: { finding: FindingVi
         )}
       </section>
 
+      {fixOpen && <FixDialog finding={f} onClose={() => setFixOpen(false)} onFixed={fixed} />}
       <ExceptionDialogs finding={f} dialog={dialog} close={() => setDialog(null)} act={act} />
     </div>
   )

@@ -61,3 +61,6 @@ sfera:
     max-concurrent: ${SCAN_MAX_CONCURRENT:2}
   demo:
     seed: ${SFERA_SEED_DEMO:true}
+  fix:
+    # Fine-grained GitHub token (Contents + Pull requests: write). Empty = patch download only.
+    github-token: ${SFERA_GITHUB_TOKEN:}

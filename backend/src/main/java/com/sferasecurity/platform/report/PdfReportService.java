@@ -113,7 +113,7 @@ public class PdfReportService {
     }
 
     private static String header(String kind, String subject, Tenant tenant, Instant now) {
-        return "<div class='brand'><table class='bar'><tr><td><img class='logo' src='" + LOGO + "'/> <span class='name'>Sfera</span>"
+        return "<div class='brand'><table class='bar'><tr><td><img class='logo' src='" + LOGO + "'/> <span class='name'>Sfera <span class='sec'>Security</span></span>"
                 + "<div class='tag'>Application Security Posture Management</div></td><td class='right'>"
                 + esc(tenant.getName()) + "<br/><span class='small'>Generated " + DATETIME.format(now) + "</span></td></tr></table></div>"
                 + "<div class='kind'>" + esc(kind) + "</div><h1>" + esc(subject) + "</h1>";
@@ -235,6 +235,7 @@ public class PdfReportService {
             .bar td { border: none; padding: 0; color: #3d4551; vertical-align: middle; }
             .logo { width: 30px; height: 30px; vertical-align: middle; }
             .name { font-size: 19pt; font-weight: bold; vertical-align: middle; color: #3d4551; }
+            .sec { color: #6cc24a; }
             .tag { font-size: 7.5pt; color: #6b7389; margin-top: 2px; }
             .right { text-align: right; font-size: 9pt; }
             .kind { margin-top: 16px; text-transform: uppercase; letter-spacing: 1.5px; font-size: 7.5pt; color: #4f9a2f; font-weight: bold; }

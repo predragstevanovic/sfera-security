@@ -42,6 +42,9 @@ Organizations (tenants) register their **Systems** and the **Components** inside
   - Only public HTTPS repos on github.com / gitlab.com / bitbucket.org are cloned.
   - Zip-slip and zip-bomb protection.
   - Scanners run via `ProcessBuilder` (no shell) with timeouts.
+- **Fix vulnerability** (`com.sferasecurity.platform.fix`):
+  - `GET /api/findings/{id}/fix` returns a fix plan. Dependency findings (SCA with a fixed version) get an automatic patch: the version is rewritten in `pom.xml`, `package.json`, `requirements*.txt`, `go.mod` or `build.gradle` (lockfiles map to their manifest) and returned as a unified diff. Everything else (SAST, secrets, IaC, container, transitive deps) gets step-by-step guidance.
+  - `POST /api/findings/{id}/fix` with `{"mode":"PULL_REQUEST"}` opens a GitHub PR (needs `SFERA_GITHUB_TOKEN`), or `{"mode":"MANUAL"}` to fix it yourself. Both move the finding to *In progress* and log it to activity and audit. Only a re-scan resolves the finding.
 
 ## Run locally
 

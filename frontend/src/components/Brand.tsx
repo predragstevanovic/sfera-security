@@ -7,7 +7,7 @@ import { cn } from '../lib/format'
  */
 export function SferaMark({ size = 32, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" className={className} role="img" aria-label="Sfera">
+    <svg width={size} height={size} viewBox="0 0 100 100" className={className} role="img" aria-label="Sfera Security">
       <g fill="none" transform="translate(50 50)">
         <circle r="41" stroke="var(--mark)" strokeWidth="7" />
         {[45, -45].map((a) => (
@@ -21,12 +21,17 @@ export function SferaMark({ size = 32, className }: { size?: number; className?:
   )
 }
 
-/** Main logo: the mark with the "Sfera" wordmark (Montserrat Bold). */
+/**
+ * Main logo: the vector mark plus the "Sfera Security" wordmark set in the display font
+ * (Montserrat), so the name is live text and no raster logo has to change with it.
+ */
 export function Wordmark({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
       <SferaMark size={compact ? 28 : 34} />
-      <span className={cn('font-display font-bold leading-none tracking-tight text-[var(--mark)]', compact ? 'text-[19px]' : 'text-[22px]')}>Sfera</span>
+      <span className={cn('whitespace-nowrap font-display leading-none tracking-tight text-[var(--mark)]', compact ? 'text-[17px]' : 'text-[20px]')}>
+        <span className="font-bold">Sfera</span> <span className="font-semibold text-[var(--color-acid)]">Security</span>
+      </span>
     </div>
   )
 }
@@ -108,6 +113,7 @@ export function OrbitalEmblem({ className }: { className?: string }) {
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <SferaMark size={78} />
         <div className="mt-2 font-display text-[clamp(32px,4.8vw,50px)] font-bold leading-none tracking-tight text-[var(--mark)]">Sfera</div>
+        <div className="mt-1.5 font-display text-[clamp(11px,1.5vw,15px)] font-semibold uppercase leading-none tracking-[0.42em] pl-[0.42em] text-[var(--color-acid)]">Security</div>
       </div>
     </div>
   )
