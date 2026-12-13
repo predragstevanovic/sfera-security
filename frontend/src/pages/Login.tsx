@@ -134,7 +134,7 @@ export default function LoginPage() {
               </h1>
               <p className="mt-3 text-sm text-muted">
                 {mode === 'login'
-                  ? 'Sign in to your Sfera Security workspace.'
+                  ? 'Interactive demo: pick a demo account below. All data lives in your browser.'
                   : 'Your organization gets its own isolated tenant. You become its admin.'}
               </p>
 
@@ -195,7 +195,7 @@ export default function LoginPage() {
             </div>
           )}
         </div>
-        <p className="absolute bottom-6 left-0 right-0 text-center text-[11px] text-faint">© {new Date().getFullYear()} Sfera Security · Tenant-isolated · TLS everywhere</p>
+        <p className="absolute bottom-6 left-0 right-0 text-center text-[11px] text-faint">© {new Date().getFullYear()} Sfera Security · Interactive demo · nothing leaves your browser</p>
       </section>
     </div>
   )

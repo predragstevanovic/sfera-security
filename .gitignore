@@ -6,7 +6,6 @@
 *.key
 
 # build output
-backend/target/
 frontend/node_modules/
 frontend/dist/
 .vercel

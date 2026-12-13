@@ -1,6 +1,8 @@
 # Sfera Security — System Design
 
-> **Console:** https://sfera-security.vercel.app · **API:** https://sfera.138-2-169-195.sslip.io · **Health:** [`/actuator/health`](https://sfera.138-2-169-195.sslip.io/actuator/health)
+> **Status (December 2026): the backend is retired.** The Java API on Oracle Cloud and the Supabase database are shut down.
+> https://sfera-security.vercel.app now runs as a frontend-only interactive demo (see the README). This document describes the
+> original full-stack design; its source code is in git history at commit `5002484`.
 >
 > Diagrams use Mermaid; GitHub renders them automatically.
 

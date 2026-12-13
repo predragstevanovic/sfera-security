@@ -42,6 +42,9 @@ export default function FixDialog({ finding, onClose, onFixed }: {
       if (res.result.pullRequestUrl) {
         setPrUrl(res.result.pullRequestUrl)
         toast('success', 'Pull request opened')
+      } else if (res.result.mode === 'PULL_REQUEST' && res.result.branch) {
+        toast('success', `Demo: pull request simulated on branch ${res.result.branch}. Re-scan the component to resolve the finding.`)
+        onClose()
       } else {
         toast('success', 'Fix started: finding moved to In progress')
         onClose()

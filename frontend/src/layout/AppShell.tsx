@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Boxes, Check, ChevronsUpDown, Flag, LayoutDashboard, LogOut, Moon, Radar, Settings, ShieldAlert, Sun } from 'lucide-react'
+import { Boxes, Check, ChevronsUpDown, Flag, FlaskConical, LayoutDashboard, LogOut, Moon, Radar, RotateCcw, Settings, ShieldAlert, Sun } from 'lucide-react'
+import { resetDemo } from '../lib/demo/db'
 import { useAuth } from '../lib/auth'
 import { cn } from '../lib/format'
 import { Wordmark } from '../components/Brand'
@@ -55,6 +56,7 @@ export default function AppShell() {
         </nav>
 
         <div className="mt-auto flex flex-col gap-3">
+          <DemoNotice />
           <div className="flex items-center gap-3 rounded-xl px-2 py-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-[#22d3ee] text-xs font-bold text-white">{initials}</div>
             <div className="min-w-0 flex-1">
@@ -86,6 +88,7 @@ export default function AppShell() {
           ))}
         </nav>
         <div className="border-b border-line px-4 py-2 md:hidden"><TenantSwitcher /></div>
+        <div className="border-b border-line px-4 py-2 md:hidden"><DemoNotice /></div>
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-8 sm:py-8">
           <Outlet />
@@ -145,6 +148,29 @@ function TenantSwitcher() {
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Demo build: data lives in this browser; resetting restores the seeded organizations. */
+function DemoNotice() {
+  const { logout } = useAuth()
+  return (
+    <div className="rounded-xl border border-dashed border-acid/50 bg-acid/10 px-3 py-2.5 text-[11px] text-muted">
+      <div className="flex items-center gap-1.5 font-semibold uppercase tracking-[0.14em] text-lime-700 dark:text-lime-400">
+        <FlaskConical className="h-3.5 w-3.5" /> Demo mode
+      </div>
+      <p className="mt-1">Data is simulated and stored only in this browser.</p>
+      <button
+        onClick={() => {
+          if (!confirm('Reset all demo data to the original state? Your changes in this browser are lost.')) return
+          resetDemo()
+          logout()
+          window.location.assign('/login')
+        }}
+        className="mt-1.5 inline-flex items-center gap-1 font-medium text-fg hover:text-brand-500">
+        <RotateCcw className="h-3 w-3" /> Reset demo data
+      </button>
     </div>
   )
 }
